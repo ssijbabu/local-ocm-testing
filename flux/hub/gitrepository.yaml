@@ -1,0 +1,16 @@
+# The cluster-manager chart from the OCM source at the v1.4.0 tag. Used until the 1.4.0 chart is
+# published to the OCM Helm repository (helmrepository.yaml); then switch the HelmRelease back.
+# The chart here is identical to the release chart except for Chart.yaml's placeholder version
+# (1.0.0) and appVersion (latest); values.yaml sets every image explicitly, so neither is used.
+apiVersion: source.toolkit.fluxcd.io/v1
+kind: GitRepository
+metadata:
+  name: ocm-source
+spec:
+  interval: 1h
+  url: https://github.com/open-cluster-management-io/ocm
+  ref:
+    tag: v1.4.0
+  ignore: |
+    /*
+    !/deploy/cluster-manager/chart/

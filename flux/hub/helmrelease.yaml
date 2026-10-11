@@ -1,0 +1,32 @@
+apiVersion: helm.toolkit.fluxcd.io/v2
+kind: HelmRelease
+metadata:
+  name: cluster-manager
+spec:
+  interval: 5m
+  releaseName: cluster-manager
+  targetNamespace: open-cluster-management
+  storageNamespace: open-cluster-management
+  chart:
+    spec:
+      # OCM v1.4.0 from the source tag (gitrepository.yaml): the 1.4.0 chart isn't in the Helm
+      # repository yet. Switch back to `chart: cluster-manager`, `version: 1.4.0`,
+      # sourceRef HelmRepository/ocm once it is.
+      chart: ./deploy/cluster-manager/chart/cluster-manager
+      reconcileStrategy: Revision
+      sourceRef:
+        kind: GitRepository
+        name: ocm-source
+  install:
+    createNamespace: true
+    crds: CreateReplace
+    remediation:
+      retries: 3
+  upgrade:
+    crds: CreateReplace
+    remediation:
+      retries: 3
+  valuesFrom:
+  - kind: ConfigMap
+    name: cluster-manager-values
+    valuesKey: values.yaml

@@ -1,0 +1,13 @@
+# Lets the OCM work agent apply Gatekeeper mutators shipped in ManifestWorks (the demo app's own pod
+# defaults, manifests/demo-app): aggregated into the agent's ClusterRole by OCM's label. Kyverno
+# aggregated its own policy kinds into `admin`; Gatekeeper does not.
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata:
+  name: open-cluster-management:work-agent:gatekeeper-mutations
+  labels:
+    open-cluster-management.io/aggregate-to-work: "true"
+rules:
+- apiGroups: [mutations.gatekeeper.sh]
+  resources: [assign, assignmetadata, assignimage, modifyset]
+  verbs: [get, list, watch, create, update, patch, delete]

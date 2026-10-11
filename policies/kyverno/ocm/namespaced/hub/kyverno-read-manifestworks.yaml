@@ -1,0 +1,12 @@
+# Kyverno's reports controller runs the background scan; it needs to read ManifestWorks to check them
+# (aggregated into its ClusterRole by the label).
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata:
+  name: kyverno:reports-controller:manifestworks
+  labels:
+    rbac.kyverno.io/aggregate-to-reports-controller: "true"
+rules:
+- apiGroups: [work.open-cluster-management.io]
+  resources: [manifestworks]
+  verbs: [get, list, watch]

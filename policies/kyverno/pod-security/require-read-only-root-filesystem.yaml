@@ -1,0 +1,42 @@
+# Kubernetes cluster containers should run with a read only root file system
+apiVersion: policies.kyverno.io/v1
+kind: ValidatingPolicy
+metadata:
+  name: require-read-only-root-filesystem
+  annotations:
+    policies.kyverno.io/title: Kubernetes cluster containers should run with a read only root file system
+    policies.kyverno.io/description: Containers must set readOnlyRootFilesystem to true, so nothing can change the image at runtime.
+spec:
+  # Audit: violations are recorded in PolicyReports; nothing is blocked. Set [Deny] to enforce.
+  validationActions: [Audit]
+  failurePolicy: Ignore
+  evaluation:
+    background:
+      enabled: true
+  matchConstraints:
+    resourceRules:
+    - apiGroups: [""]
+      apiVersions: [v1]
+      operations: [CREATE, UPDATE]
+      resources: [pods]
+    # excludedNamespaces: pods in these namespaces are not checked.
+    namespaceSelector:
+      matchExpressions:
+      - key: kubernetes.io/metadata.name
+        operator: NotIn
+        values:
+        - kube-system
+        - kyverno
+  # Also checks the pod templates of Deployments, DaemonSets, StatefulSets, Jobs and CronJobs.
+  autogen:
+    podControllers:
+      controllers: [deployments, daemonsets, statefulsets, jobs, cronjobs]
+  variables:
+  # Every container of the pod: regular, init and ephemeral.
+  - name: containers
+    expression: >-
+      object.spec.containers + (has(object.spec.initContainers) ? object.spec.initContainers : []) + (has(object.spec.ephemeralContainers) ? object.spec.ephemeralContainers : [])
+  validations:
+  - expression: >-
+      variables.containers.all(c, has(c.securityContext) && has(c.securityContext.readOnlyRootFilesystem) && c.securityContext.readOnlyRootFilesystem == true)
+    message: "Containers must set securityContext.readOnlyRootFilesystem: true."

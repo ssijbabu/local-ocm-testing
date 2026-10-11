@@ -1,0 +1,28 @@
+# ManifestWorks for ocm-member1 must name an executor (doc/04-manifestwork-executor.md), so they run on
+# the member as a limited ServiceAccount instead of the work agent's admin-level identity.
+# Namespaced: lives in the managed cluster's namespace on the hub and only checks ManifestWorks there —
+# each managed cluster namespace needs its own copy (a cluster-wide ValidatingPolicy covers them all).
+apiVersion: policies.kyverno.io/v1
+kind: NamespacedValidatingPolicy
+metadata:
+  name: manifestwork-require-executor
+  namespace: ocm-member1
+  annotations:
+    policies.kyverno.io/title: ManifestWorks must set an executor
+    policies.kyverno.io/description: ManifestWorks must set spec.executor so the work agent applies them as a limited ServiceAccount on the managed cluster.
+spec:
+  validationActions: [Audit]
+  failurePolicy: Ignore
+  evaluation:
+    background:
+      enabled: true
+  matchConstraints:
+    resourceRules:
+    - apiGroups: [work.open-cluster-management.io]
+      apiVersions: [v1]
+      operations: [CREATE, UPDATE]
+      resources: [manifestworks]
+  validations:
+  - expression: >-
+      has(object.spec.executor) && has(object.spec.executor.subject) && has(object.spec.executor.subject.serviceAccount)
+    message: "ManifestWorks must set spec.executor.subject.serviceAccount (see doc/04-manifestwork-executor.md)."

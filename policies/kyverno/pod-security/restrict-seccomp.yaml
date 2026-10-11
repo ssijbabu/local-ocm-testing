@@ -1,0 +1,50 @@
+# Kubernetes cluster containers should only use allowed seccomp profiles
+apiVersion: policies.kyverno.io/v1
+kind: ValidatingPolicy
+metadata:
+  name: restrict-seccomp
+  annotations:
+    policies.kyverno.io/title: Kubernetes cluster containers should only use allowed seccomp profiles
+    policies.kyverno.io/description: Containers must run with an allowed seccomp profile (RuntimeDefault or Localhost by default) — unset means Unconfined, no syscall filtering.
+spec:
+  # Audit: violations are recorded in PolicyReports; nothing is blocked. Set [Deny] to enforce.
+  validationActions: [Audit]
+  failurePolicy: Ignore
+  evaluation:
+    background:
+      enabled: true
+  matchConstraints:
+    resourceRules:
+    - apiGroups: [""]
+      apiVersions: [v1]
+      operations: [CREATE, UPDATE]
+      resources: [pods]
+    # excludedNamespaces: pods in these namespaces are not checked.
+    namespaceSelector:
+      matchExpressions:
+      - key: kubernetes.io/metadata.name
+        operator: NotIn
+        values:
+        - kube-system
+        - kyverno
+  # Also checks the pod templates of Deployments, DaemonSets, StatefulSets, Jobs and CronJobs.
+  autogen:
+    podControllers:
+      controllers: [deployments, daemonsets, statefulsets, jobs, cronjobs]
+  variables:
+  # Every container of the pod: regular, init and ephemeral.
+  - name: containers
+    expression: >-
+      object.spec.containers + (has(object.spec.initContainers) ? object.spec.initContainers : []) + (has(object.spec.ephemeralContainers) ? object.spec.ephemeralContainers : [])
+  # allowedSeccompProfiles: the seccomp profile types containers may run with (Unconfined is not).
+  - name: allowedSeccompProfiles
+    expression: >-
+      ['RuntimeDefault', 'Localhost']
+  # The pod's seccomp profile type, the default for its containers ('' if unset).
+  - name: podProfile
+    expression: >-
+      has(object.spec.securityContext) && has(object.spec.securityContext.seccompProfile) ? object.spec.securityContext.seccompProfile.type : ''
+  validations:
+  - expression: >-
+      variables.containers.all(c, (has(c.securityContext) && has(c.securityContext.seccompProfile) ? c.securityContext.seccompProfile.type : variables.podProfile) in variables.allowedSeccompProfiles)
+    message: "Containers must use an allowed seccomp profile (allowedSeccompProfiles in the policy): set securityContext.seccompProfile.type, e.g. RuntimeDefault, on the pod or container."

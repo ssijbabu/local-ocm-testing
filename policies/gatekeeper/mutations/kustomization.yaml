@@ -1,0 +1,6 @@
+# Gatekeeper mutations for the member clusters (scripts/install-gatekeeper.sh).
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+resources:
+- ocm-pod-security-defaults.yaml
+- ocm-work-agent-gatekeeper-rbac.yaml

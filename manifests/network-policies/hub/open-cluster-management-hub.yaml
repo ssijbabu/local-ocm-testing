@@ -1,0 +1,86 @@
+# OCM hub components: default deny plus what the cluster manager needs.
+---
+# Default deny: no traffic in or out of any pod in the namespace unless another policy allows it.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: default-deny-all
+  namespace: open-cluster-management-hub
+spec:
+  podSelector: {}
+  policyTypes: [Ingress, Egress]
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: allow-dns-egress
+  namespace: open-cluster-management-hub
+spec:
+  podSelector: {}
+  policyTypes: [Egress]
+  egress:
+  - to:
+    - namespaceSelector:
+        matchLabels: {kubernetes.io/metadata.name: kube-system}
+      podSelector:
+        matchLabels: {k8s-app: kube-dns}
+    ports:
+    - {protocol: UDP, port: 53}
+    - {protocol: TCP, port: 53}
+---
+# The Kubernetes API server (Service kubernetes:443 is DNAT'd to the control-plane node's :6443 before
+# the policy is evaluated). 172.18.0.0/16 is the docker network "kind"; in a real cluster use the
+# API server's address(es).
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: allow-apiserver-egress
+  namespace: open-cluster-management-hub
+spec:
+  podSelector: {}
+  policyTypes: [Egress]
+  egress:
+  - to:
+    - ipBlock: {cidr: 172.18.0.0/16}
+    ports:
+    - {protocol: TCP, port: 6443}
+---
+# Admission webhooks, called by the hub API server. It runs on the host network, so it is matched by
+# the node addresses (docker network "kind"); in a real cluster use the API server's address range.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: allow-webhooks-ingress
+  namespace: open-cluster-management-hub
+spec:
+  podSelector:
+    matchExpressions:
+    - key: app
+      operator: In
+      values:
+      - cluster-manager-registration-webhook
+      - cluster-manager-work-webhook
+      - cluster-manager-addon-webhook
+  policyTypes: [Ingress]
+  ingress:
+  - from:
+    - ipBlock: {cidr: 172.18.0.0/16}
+    ports:
+    - {protocol: TCP, port: 9443}
+---
+# gRPC registration and work from the managed clusters (NodePort 30090 -> 8090). Sources are the
+# members' node IPs on the docker network "kind"; in production restrict sources at the load balancer.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: allow-grpc-ingress
+  namespace: open-cluster-management-hub
+spec:
+  podSelector:
+    matchLabels: {app: cluster-manager-grpc-server}
+  policyTypes: [Ingress]
+  ingress:
+  - from:
+    - ipBlock: {cidr: 172.18.0.0/16}
+    ports:
+    - {protocol: TCP, port: 8090}

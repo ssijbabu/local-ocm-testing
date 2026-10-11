@@ -1,0 +1,56 @@
+# Kubernetes cluster pods should only use approved host network and port range
+apiVersion: policies.kyverno.io/v1
+kind: ValidatingPolicy
+metadata:
+  name: restrict-host-network-ports
+  annotations:
+    policies.kyverno.io/title: Kubernetes cluster pods should only use approved host network and port range
+    policies.kyverno.io/description: Pods must not use the node's network, and host ports must be in the approved range (none by default).
+spec:
+  # Audit: violations are recorded in PolicyReports; nothing is blocked. Set [Deny] to enforce.
+  validationActions: [Audit]
+  failurePolicy: Ignore
+  evaluation:
+    background:
+      enabled: true
+  matchConstraints:
+    resourceRules:
+    - apiGroups: [""]
+      apiVersions: [v1]
+      operations: [CREATE, UPDATE]
+      resources: [pods]
+    # excludedNamespaces: pods in these namespaces are not checked.
+    namespaceSelector:
+      matchExpressions:
+      - key: kubernetes.io/metadata.name
+        operator: NotIn
+        values:
+        - kube-system
+        - kyverno
+  # Also checks the pod templates of Deployments, DaemonSets, StatefulSets, Jobs and CronJobs.
+  autogen:
+    podControllers:
+      controllers: [deployments, daemonsets, statefulsets, jobs, cronjobs]
+  variables:
+  # Every container of the pod: regular, init and ephemeral.
+  - name: containers
+    expression: >-
+      object.spec.containers + (has(object.spec.initContainers) ? object.spec.initContainers : []) + (has(object.spec.ephemeralContainers) ? object.spec.ephemeralContainers : [])
+  # allowHostNetwork: whether pods may set hostNetwork: true.
+  - name: allowHostNetwork
+    expression: >-
+      false
+  # minPort / maxPort: the approved hostPort range (0-0 allows no host ports).
+  - name: minPort
+    expression: >-
+      0
+  - name: maxPort
+    expression: >-
+      0
+  validations:
+  - expression: >-
+      variables.allowHostNetwork || !(has(object.spec.hostNetwork) && object.spec.hostNetwork)
+    message: "Pods must not use hostNetwork (allowHostNetwork in the policy)."
+  - expression: >-
+      variables.containers.all(c, !has(c.ports) || c.ports.all(p, !has(p.hostPort) || p.hostPort == 0 || (p.hostPort >= variables.minPort && p.hostPort <= variables.maxPort)))
+    message: "Host ports must be in the approved range (minPort-maxPort in the policy)."

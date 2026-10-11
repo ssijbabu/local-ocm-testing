@@ -1,0 +1,8 @@
+# The public OCM Helm repository.
+apiVersion: source.toolkit.fluxcd.io/v1
+kind: HelmRepository
+metadata:
+  name: ocm
+spec:
+  interval: 1h
+  url: https://open-cluster-management.io/helm-charts

@@ -1,0 +1,54 @@
+# cluster-manager chart values for the hub (ocm-hub).
+
+# One operator replica is enough on a single-node kind cluster (the chart default is 3).
+replicaCount: 1
+
+# Creates the agent-registration-bootstrap ServiceAccount; scripts/04-install-members.sh builds the
+# members' bootstrap kubeconfig from a token for it.
+createBootstrapSA: true
+
+clusterManager:
+  create: true
+  mode: Default
+  registrationConfiguration:
+    featureGates:
+    - feature: DefaultClusterSet
+      mode: Enable
+    registrationDrivers:
+    # Kubernetes CSR API + client certificates (kept for clusters still registering that way).
+    - authType: csr
+    # gRPC: agents reach the hub through the gRPC server below instead of the hub's API server.
+    # Clusters bootstrapping with the agent-registration-bootstrap token (scripts/04-install-members.sh)
+    # are approved automatically.
+    - authType: grpc
+      grpc:
+        autoApprovedIdentities:
+        - system:serviceaccount:open-cluster-management:agent-registration-bootstrap
+  # The gRPC server (cluster-manager-grpc-server, port 8090) agents connect to. Its serving
+  # certificate is issued for this hostname; manifests/hub-grpc-nodeport.yaml exposes it on NodePort
+  # 30090, so members reach it at ocm-hub-control-plane:30090 over the docker network "kind".
+  serverConfiguration:
+    endpointsExposure:
+    - protocol: grpc
+      usage: agentToHub
+      grpc:
+        type: hostname
+        hostname:
+          host: ocm-hub-control-plane
+  workConfiguration:
+    workDriver: kube
+    # Runs cluster-manager-work-controller, which fans a ManifestWorkReplicaSet out to one
+    # ManifestWork per cluster its Placement selects (manifests/demo-app).
+    featureGates:
+    - feature: ManifestWorkReplicaSet
+      mode: Enable
+
+# Public OCM v1.4.0 images, set explicitly instead of relying on the chart's appVersion.
+images:
+  overrides:
+    registrationImage: quay.io/open-cluster-management/registration:v1.4.0
+    workImage: quay.io/open-cluster-management/work:v1.4.0
+    placementImage: quay.io/open-cluster-management/placement:v1.4.0
+    addOnManagerImage: quay.io/open-cluster-management/addon-manager:v1.4.0
+    operatorImage: quay.io/open-cluster-management/registration-operator:v1.4.0
+  imagePullPolicy: IfNotPresent

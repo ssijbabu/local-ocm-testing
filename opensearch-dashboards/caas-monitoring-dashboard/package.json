@@ -1,0 +1,12 @@
+{
+  "name": "caasMonitoringDashboard",
+  "version": "1.0.0",
+  "private": true,
+  "description": "CaaS cluster, node, and pod monitoring app for OpenSearch Dashboards",
+  "license": "Apache-2.0",
+  "scripts": {
+    "build": "yarn plugin-helpers build",
+    "plugin-helpers": "../../scripts/use_node ../../scripts/plugin_helpers",
+    "osd": "../../scripts/use_node ../../scripts/osd"
+  }
+}

@@ -1,0 +1,50 @@
+# Kubernetes cluster pod hostPath volumes should only use allowed host paths
+apiVersion: policies.kyverno.io/v1
+kind: ValidatingPolicy
+metadata:
+  name: restrict-host-paths
+  annotations:
+    policies.kyverno.io/title: Kubernetes cluster pod hostPath volumes should only use allowed host paths
+    policies.kyverno.io/description: hostPath volumes may only mount the allowed host paths (none by default), read-only where required.
+spec:
+  # Audit: violations are recorded in PolicyReports; nothing is blocked. Set [Deny] to enforce.
+  validationActions: [Audit]
+  failurePolicy: Ignore
+  evaluation:
+    background:
+      enabled: true
+  matchConstraints:
+    resourceRules:
+    - apiGroups: [""]
+      apiVersions: [v1]
+      operations: [CREATE, UPDATE]
+      resources: [pods]
+    # excludedNamespaces: pods in these namespaces are not checked.
+    namespaceSelector:
+      matchExpressions:
+      - key: kubernetes.io/metadata.name
+        operator: NotIn
+        values:
+        - kube-system
+        - kyverno
+  # Also checks the pod templates of Deployments, DaemonSets, StatefulSets, Jobs and CronJobs.
+  autogen:
+    podControllers:
+      controllers: [deployments, daemonsets, statefulsets, jobs, cronjobs]
+  variables:
+  # Every container of the pod: regular, init and ephemeral.
+  - name: containers
+    expression: >-
+      object.spec.containers + (has(object.spec.initContainers) ? object.spec.initContainers : []) + (has(object.spec.ephemeralContainers) ? object.spec.ephemeralContainers : [])
+  # allowedHostPaths: e.g. [{'pathPrefix': dyn('/var/log'), 'readOnly': dyn(true)}]; empty allows no hostPath at all.
+  - name: allowedHostPaths
+    expression: >-
+      []
+  # The pod's hostPath volumes.
+  - name: hostPathVolumes
+    expression: >-
+      has(object.spec.volumes) ? object.spec.volumes.filter(v, has(v.hostPath)) : []
+  validations:
+  - expression: >-
+      variables.hostPathVolumes.all(v, variables.allowedHostPaths.exists(a, v.hostPath.path.startsWith(string(a.pathPrefix)) && (!bool(a.readOnly) || variables.containers.all(c, !has(c.volumeMounts) || c.volumeMounts.all(m, m.name != v.name || (has(m.readOnly) && m.readOnly))))))
+    message: "hostPath volumes must use an allowed host path (allowedHostPaths in the policy), mounted read-only where required."

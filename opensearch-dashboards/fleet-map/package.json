@@ -1,0 +1,12 @@
+{
+  "name": "fleetMap",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Fleet Map: the fleet's Kubernetes objects and how they connect, as an interactive graph (React Flow), from the OpenTelemetry data in OpenSearch",
+  "license": "Apache-2.0",
+  "scripts": {
+    "build": "yarn plugin-helpers build",
+    "plugin-helpers": "../../scripts/use_node ../../scripts/plugin_helpers",
+    "osd": "../../scripts/use_node ../../scripts/osd"
+  }
+}

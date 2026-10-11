@@ -1,0 +1,14 @@
+# Demo workload deployed to the member clusters through OCM. Apply to the hub:
+#   kubectl --context kind-ocm-hub apply -k manifests/demo-app
+#
+# namespace.yaml                  hub namespace holding the Placement and ManifestWorkReplicaSet
+# managedclustersetbinding.yaml   lets that namespace place onto clusters of the "default" set
+# placement.yaml                  selects every cluster in the "default" set (both members)
+# manifestworkreplicaset.yaml     the workload; one ManifestWork per selected cluster
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+resources:
+- namespace.yaml
+- managedclustersetbinding.yaml
+- placement.yaml
+- manifestworkreplicaset.yaml

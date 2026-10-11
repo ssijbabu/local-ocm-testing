@@ -1,0 +1,18 @@
+# Exposes the hub's OCM gRPC server (flux/hub/values.yaml serverConfiguration) on NodePort 30090 of
+# the hub's node: members connect to ocm-hub-control-plane:30090 over the docker network "kind" (kind has
+# no LoadBalancer). Applied to the hub:
+#   kubectl --context kind-ocm-hub apply -f manifests/hub-grpc-nodeport.yaml
+apiVersion: v1
+kind: Service
+metadata:
+  name: cluster-manager-grpc-server-nodeport
+  namespace: open-cluster-management-hub
+spec:
+  type: NodePort
+  selector:
+    app: cluster-manager-grpc-server
+  ports:
+  - name: grpc
+    port: 8090
+    targetPort: 8090
+    nodePort: 30090

@@ -1,0 +1,26 @@
+# Kubernetes cluster containers should only use allowed seccomp profiles
+apiVersion: constraints.gatekeeper.sh/v1beta1
+kind: K8sRestrictSeccomp
+metadata:
+  name: restrict-seccomp
+spec:
+  # dryrun: violations are recorded (audit, in this constraint's status); nothing is blocked. Set
+  # deny to enforce, or warn to also warn at admission.
+  enforcementAction: dryrun
+  match:
+    kinds:
+    - apiGroups: [""]
+      kinds: [Pod]
+    - apiGroups: [apps]
+      kinds: [Deployment, DaemonSet, StatefulSet]
+    - apiGroups: [batch]
+      kinds: [Job, CronJob]
+    # excludedNamespaces: pods in these namespaces are not checked.
+    excludedNamespaces:
+    - kube-system
+    - gatekeeper-system
+  parameters:
+    # allowedSeccompProfiles: the seccomp profile types containers may run with (Unconfined is not).
+    allowedSeccompProfiles:
+    - RuntimeDefault
+    - Localhost

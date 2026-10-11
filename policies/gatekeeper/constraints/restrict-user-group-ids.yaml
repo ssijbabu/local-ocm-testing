@@ -1,0 +1,25 @@
+# Kubernetes cluster pods and containers should only run with approved user and group IDs
+apiVersion: constraints.gatekeeper.sh/v1beta1
+kind: K8sRestrictUserGroupIds
+metadata:
+  name: restrict-user-group-ids
+spec:
+  # dryrun: violations are recorded (audit, in this constraint's status); nothing is blocked. Set
+  # deny to enforce, or warn to also warn at admission.
+  enforcementAction: dryrun
+  match:
+    kinds:
+    - apiGroups: [""]
+      kinds: [Pod]
+    - apiGroups: [apps]
+      kinds: [Deployment, DaemonSet, StatefulSet]
+    - apiGroups: [batch]
+      kinds: [Job, CronJob]
+    # excludedNamespaces: pods in these namespaces are not checked.
+    excludedNamespaces:
+    - kube-system
+    - gatekeeper-system
+  parameters:
+    # minId-maxId: the approved range for runAsGroup, fsGroup and supplementalGroups.
+    minId: 1
+    maxId: 65535

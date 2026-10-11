@@ -1,0 +1,164 @@
+# opentelemetry-collector chart values: the gateway on the hub.
+#
+# Receives OTLP from the agents on all three clusters and indexes it into OpenSearch on the hub
+# (flux/opensearch): ss4o_metrics-*, ss4o_logs-*, ss4o_traces-* indices. The debug exporter also
+# logs a one-line summary of each batch.
+
+mode: deployment
+replicaCount: 1
+
+# The opensearch exporter is only in the contrib distribution, not otelcol-k8s.
+image:
+  repository: otel/opentelemetry-collector-contrib
+command:
+  name: otelcol-contrib
+
+# OTLP/gRPC on NodePort 30317 of the hub's node, so the member clusters' agents can reach it at
+# ocm-hub-control-plane:30317 over the docker network "kind".
+service:
+  type: NodePort
+ports:
+  otlp:
+    nodePort: 30317
+  otlp-http:
+    enabled: false
+  jaeger-compact:
+    enabled: false
+  jaeger-thrift:
+    enabled: false
+  jaeger-grpc:
+    enabled: false
+  zipkin:
+    enabled: false
+
+# Pod security (policies/kyverno/pod-security): non-root as the image's own user (10001), the
+# runtime's default seccomp profile, no privilege escalation and a read-only root filesystem — the
+# collector writes nothing to disk.
+podSecurityContext:
+  runAsNonRoot: true
+  runAsUser: 10001
+  runAsGroup: 10001
+  seccompProfile:
+    type: RuntimeDefault
+securityContext:
+  runAsNonRoot: true
+  allowPrivilegeEscalation: false
+  readOnlyRootFilesystem: true
+  capabilities:
+    drop: [ALL]
+
+# The gateway never calls the Kubernetes API (OTLP in, OpenSearch out): no API token in its pod.
+serviceAccount:
+  automountServiceAccountToken: false
+
+resources:
+  requests:
+    cpu: 10m
+    memory: 64Mi
+  limits:
+    memory: 512Mi
+
+config:
+  receivers:
+    otlp:
+      protocols:
+        http: null
+    # Dropped: the chart's default Jaeger, Zipkin and self-scrape receivers.
+    jaeger: null
+    zipkin: null
+    prometheus: null
+
+  connectors:
+    # Container log records carry the file they were read from; everything else goes on as before.
+    routing/logs:
+      default_pipelines: [logs/objects]
+      table:
+      - context: log
+        condition: log.attributes["log.file.path"] != nil
+        pipelines: [logs/containers]
+
+  exporters:
+    debug:
+      verbosity: basic
+    # Index names: ss4o_{metrics,logs,traces}-<dataset>-<namespace>.
+    # Metrics support in this exporter is development-stage; logs and traces are alpha.
+    opensearch:
+      http:
+        endpoint: http://opensearch-cluster-master.observability.svc:9200
+      dataset: kubernetes
+      namespace: ocm
+      # Batches wait here and are retried while OpenSearch is slow or restarting, instead of being
+      # dropped (permanent errors, e.g. a mapping conflict, are not retried). In memory: a gateway
+      # restart loses what is queued. Its size is the OpenTelemetry page's exporter queue chart.
+      sending_queue:
+        enabled: true
+        num_consumers: 4
+        queue_size: 1000
+      retry_on_failure:
+        enabled: true
+        initial_interval: 5s
+        max_interval: 30s
+        max_elapsed_time: 5m
+    # The containers' logs, one index a day (fleet-logs-2026.10.10), with the same queue and retries.
+    opensearch/containers:
+      http:
+        endpoint: http://opensearch-cluster-master.observability.svc:9200
+      logs_index: fleet-logs
+      logs_index_time_format: yyyy.MM.dd
+      sending_queue:
+        enabled: true
+        num_consumers: 4
+        queue_size: 1000
+      retry_on_failure:
+        enabled: true
+        initial_interval: 5s
+        max_interval: 30s
+        max_elapsed_time: 5m
+
+  service:
+    # The collector's own metrics (otelcol_*: accepted, refused, sent, failed, queue size, ...): still
+    # served on :8888, and also pushed every 30s through the normal pipeline, so the CaaS Monitoring
+    # app's OpenTelemetry page can show each collector's health. The gateway sends its own to its own OTLP receiver (bound to the pod IP).
+    telemetry:
+      metrics:
+        readers:
+        - pull:
+            exporter:
+              prometheus:
+                host: ${env:MY_POD_IP}
+                port: 8888
+        - periodic:
+            interval: 30000
+            exporter:
+              otlp:
+                protocol: grpc
+                endpoint: http://${env:MY_POD_IP}:4317
+                insecure: true
+      resource:
+        service.name: otel-gateway
+        k8s.cluster.name: ocm-hub
+        deployment.environment.name: Development
+    pipelines:
+      metrics:
+        receivers: [otlp]
+        processors: [memory_limiter, batch]
+        exporters: [opensearch, debug]
+      traces:
+        receivers: [otlp]
+        processors: [memory_limiter, batch]
+        exporters: [opensearch, debug]
+      # Logs are split: the containers' logs (from the agents' filelog receiver, with a log.file.path)
+      # go to their own daily indices, fleet-logs-<yyyy.MM.dd>, deleted after 3 days by an ISM policy
+      # (flux/opensearch/ism-policy-fleet-logs.json); the rest (Kubernetes objects and events) as before.
+      logs:
+        receivers: [otlp]
+        processors: [memory_limiter]
+        exporters: [routing/logs]
+      logs/objects:
+        receivers: [routing/logs]
+        processors: [batch]
+        exporters: [opensearch, debug]
+      logs/containers:
+        receivers: [routing/logs]
+        processors: [batch]
+        exporters: [opensearch/containers]

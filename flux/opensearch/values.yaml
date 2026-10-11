@@ -1,0 +1,50 @@
+# opensearch chart values: one node, plain HTTP, no security plugin — local testing only.
+# In-cluster endpoint: http://opensearch-cluster-master.observability.svc:9200
+
+# discovery.type=single-node, which also skips the production bootstrap checks
+# (vm.max_map_count etc.) that a kind node would fail.
+singleNode: true
+replicas: 1
+
+# Security plugin off: no TLS, no users. The collector and Grafana connect without credentials.
+protocol: http
+extraEnvs:
+- name: DISABLE_SECURITY_PLUGIN
+  value: "true"
+- name: DISABLE_INSTALL_DEMO_CONFIG
+  value: "true"
+config:
+  opensearch.yml: |
+    cluster.name: opensearch-cluster
+    network.host: 0.0.0.0
+    plugins.security.disabled: true
+
+opensearchJavaOpts: "-Xms512m -Xmx512m"
+resources:
+  requests:
+    cpu: 100m
+    memory: 1Gi
+  limits:
+    memory: 1536Mi
+
+# kind's default local-path StorageClass. No fsgroup-volume init container: it chowns the data
+# directory as root on every start, and local-path volumes are already writable by UID 1000.
+persistence:
+  enabled: true
+  size: 8Gi
+  enableInitChown: false
+
+# Pod security (policies/kyverno/pod-security): the chart's non-root user, plus the runtime's
+# default seccomp profile and no privilege escalation. The root filesystem stays writable:
+# OpenSearch writes its logs, temp files and keystore under its install directory.
+podSecurityContext:
+  fsGroup: 1000
+  runAsUser: 1000
+  seccompProfile:
+    type: RuntimeDefault
+securityContext:
+  capabilities:
+    drop: [ALL]
+  runAsNonRoot: true
+  runAsUser: 1000
+  allowPrivilegeEscalation: false

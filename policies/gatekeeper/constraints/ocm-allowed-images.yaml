@@ -1,0 +1,24 @@
+# OCM pods may only use OCM images
+apiVersion: constraints.gatekeeper.sh/v1beta1
+kind: K8sAllowedImagePrefixes
+metadata:
+  name: ocm-allowed-images
+spec:
+  # dryrun: violations are recorded (audit, in this constraint's status); nothing is blocked. Set
+  # deny to enforce, or warn to also warn at admission.
+  enforcementAction: dryrun
+  match:
+    kinds:
+    - apiGroups: [""]
+      kinds: [Pod]
+    - apiGroups: [apps]
+      kinds: [Deployment, DaemonSet, StatefulSet]
+    - apiGroups: [batch]
+      kinds: [Job, CronJob]
+    # Namespaced: only these namespaces (like the Kyverno NamespacedValidatingPolicy).
+    namespaces:
+    - open-cluster-management-agent
+  parameters:
+    # allowedImagePrefixes: the registries / repositories images may come from.
+    allowedImagePrefixes:
+    - quay.io/open-cluster-management/

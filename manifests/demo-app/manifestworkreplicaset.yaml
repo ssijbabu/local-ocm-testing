@@ -1,0 +1,106 @@
+# The workload: namespace "hello" with an nginx Deployment and Service. The hub creates a
+# ManifestWork named "hello" in each selected cluster's namespace (ocm-member1, ocm-member2), and
+# each cluster's work agent applies it and reports status back.
+apiVersion: work.open-cluster-management.io/v1alpha1
+kind: ManifestWorkReplicaSet
+metadata:
+  name: hello
+  namespace: demo-apps
+spec:
+  placementRefs:
+  - name: all-members
+    rolloutStrategy:
+      type: All
+  manifestWorkTemplate:
+    # Report the Deployment's replica counts back to the hub.
+    manifestConfigs:
+    - resourceIdentifier:
+        group: apps
+        resource: deployments
+        namespace: hello
+        name: hello
+      feedbackRules:
+      - type: WellKnownStatus
+    workload:
+      manifests:
+      - apiVersion: v1
+        kind: Namespace
+        metadata:
+          name: hello
+      # The app's own pod defaults, shipped with it: Gatekeeper mutators (the members run OPA
+      # Gatekeeper, flux/gatekeeper) matching only namespace "hello" — new pods there get the label
+      # team: hello and, per container without one, a memory limit of 64Mi. The work agent may create
+      # them through policies/gatekeeper/mutations/ocm-work-agent-gatekeeper-rbac.yaml.
+      - apiVersion: mutations.gatekeeper.sh/v1
+        kind: AssignMetadata
+        metadata:
+          name: hello-team-label
+        spec:
+          match:
+            scope: Namespaced
+            kinds:
+            - apiGroups: ["*"]
+              kinds: [Pod]
+            namespaces: [hello]
+          location: metadata.labels.team
+          parameters:
+            assign:
+              value: hello
+      - apiVersion: mutations.gatekeeper.sh/v1
+        kind: Assign
+        metadata:
+          name: hello-default-memory-limit
+        spec:
+          applyTo:
+          - groups: [""]
+            kinds: [Pod]
+            versions: [v1]
+          match:
+            scope: Namespaced
+            kinds:
+            - apiGroups: ["*"]
+              kinds: [Pod]
+            namespaces: [hello]
+          location: "spec.containers[name: *].resources.limits.memory"
+          parameters:
+            # Only containers that set no memory limit of their own.
+            pathTests:
+            - subPath: "spec.containers[name: *].resources.limits.memory"
+              condition: MustNotExist
+            assign:
+              value: 64Mi
+      - apiVersion: apps/v1
+        kind: Deployment
+        metadata:
+          name: hello
+          namespace: hello
+        spec:
+          replicas: 2
+          selector:
+            matchLabels:
+              app: hello
+          template:
+            metadata:
+              labels:
+                app: hello
+            spec:
+              containers:
+              - name: nginx
+                image: nginxinc/nginx-unprivileged:1.27-alpine
+                ports:
+                - containerPort: 8080
+                resources:
+                  requests:
+                    cpu: 10m
+                    memory: 16Mi
+      - apiVersion: v1
+        kind: Service
+        metadata:
+          name: hello
+          namespace: hello
+        spec:
+          selector:
+            app: hello
+          ports:
+          - port: 80
+            targetPort: 8080

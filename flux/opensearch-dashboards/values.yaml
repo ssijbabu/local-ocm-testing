@@ -1,0 +1,68 @@
+# opensearch-dashboards chart values: OpenSearch Dashboards on the hub, reading OpenSearch
+# (flux/opensearch), with the CaaS Monitoring Dashboard app (opensearch-dashboards/) as the landing
+# page.
+#
+# Open it at http://opensearch.localtest.me:8080 through the hub's Traefik ingress (flux/traefik) and
+# scripts/hub-ingress-proxy.sh; *.localtest.me resolves to 127.0.0.1. No login: the security plugin
+# is off on both sides (local testing only). Without the ingress:
+#   kubectl --context kind-ocm-hub -n observability port-forward svc/opensearch-dashboards 5601
+
+# OpenSearch Dashboards 3.8.0 with the plugin installed, built and loaded onto the hub's kind node by
+# scripts/build-opensearch-dashboards-image.sh; there is no registry, so the image must already be
+# on the node.
+image:
+  repository: docker.io/library/opensearch-dashboards-caas
+  tag: 3.8.0-1.0.0
+  pullPolicy: IfNotPresent
+
+opensearchHosts: http://opensearch-cluster-master.observability.svc:9200
+
+# OpenSearch runs without its security plugin, so the Dashboards side of it is removed at startup.
+extraEnvs:
+- name: DISABLE_SECURITY_DASHBOARDS_PLUGIN
+  value: "true"
+
+config:
+  opensearch_dashboards.yml: |
+    server.name: opensearch-dashboards
+    server.host: "0.0.0.0"
+    opensearch.hosts: [http://opensearch-cluster-master.observability.svc:9200]
+    # Land on the CaaS Monitoring app instead of the Home page.
+    uiSettings.overrides.defaultRoute: /app/caasMonitoringDashboard
+    # The plugin's settings (opensearch-dashboards/caas-monitoring-dashboard/server/index.ts).
+    caas_monitoring_dashboard.hubCluster: ocm-hub
+
+ingress:
+  enabled: true
+  ingressClassName: traefik
+  hosts:
+  - host: opensearch.localtest.me
+    paths:
+    - path: /
+      backend:
+        serviceName: ""
+        servicePort: ""
+
+resources:
+  requests:
+    cpu: 100m
+    memory: 512Mi
+  limits:
+    memory: 1Gi
+
+# Pod security (policies/kyverno/pod-security): the chart's non-root user, plus the runtime's
+# default seccomp profile and no privilege escalation. The root filesystem stays writable (data/).
+podSecurityContext:
+  seccompProfile:
+    type: RuntimeDefault
+securityContext:
+  capabilities:
+    drop: [ALL]
+  runAsNonRoot: true
+  runAsUser: 1000
+  allowPrivilegeEscalation: false
+
+# Dashboards only talks to OpenSearch, never to the Kubernetes API: no API token. This sets it on
+# the ServiceAccount; the chart cannot set it on the pod, so helmrelease.yaml patches the Deployment.
+serviceAccount:
+  automountServiceAccountToken: false

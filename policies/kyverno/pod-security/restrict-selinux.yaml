@@ -1,0 +1,53 @@
+# Kubernetes cluster pods and containers should follow SELinux security standards
+apiVersion: policies.kyverno.io/v1
+kind: ValidatingPolicy
+metadata:
+  name: restrict-selinux
+  annotations:
+    policies.kyverno.io/title: Kubernetes cluster pods and containers should follow SELinux security standards
+    policies.kyverno.io/description: SELinux options may only set an allowed type, never a custom user or role (Pod Security baseline).
+spec:
+  # Audit: violations are recorded in PolicyReports; nothing is blocked. Set [Deny] to enforce.
+  validationActions: [Audit]
+  failurePolicy: Ignore
+  evaluation:
+    background:
+      enabled: true
+  matchConstraints:
+    resourceRules:
+    - apiGroups: [""]
+      apiVersions: [v1]
+      operations: [CREATE, UPDATE]
+      resources: [pods]
+    # excludedNamespaces: pods in these namespaces are not checked.
+    namespaceSelector:
+      matchExpressions:
+      - key: kubernetes.io/metadata.name
+        operator: NotIn
+        values:
+        - kube-system
+        - kyverno
+  # Also checks the pod templates of Deployments, DaemonSets, StatefulSets, Jobs and CronJobs.
+  autogen:
+    podControllers:
+      controllers: [deployments, daemonsets, statefulsets, jobs, cronjobs]
+  variables:
+  # Every container of the pod: regular, init and ephemeral.
+  - name: containers
+    expression: >-
+      object.spec.containers + (has(object.spec.initContainers) ? object.spec.initContainers : []) + (has(object.spec.ephemeralContainers) ? object.spec.ephemeralContainers : [])
+  # allowedSELinuxTypes: the SELinux types pods may use.
+  - name: allowedSELinuxTypes
+    expression: >-
+      ['container_t', 'container_init_t', 'container_kvm_t']
+  # The pod's securityContext.
+  - name: podSc
+    expression: >-
+      has(object.spec.securityContext) ? object.spec.securityContext : {}
+  validations:
+  - expression: >-
+      !has(variables.podSc.seLinuxOptions) || ((!has(variables.podSc.seLinuxOptions.type) || variables.podSc.seLinuxOptions.type in variables.allowedSELinuxTypes) && !has(variables.podSc.seLinuxOptions.user) && !has(variables.podSc.seLinuxOptions.role))
+    message: "The pod's seLinuxOptions may only set an allowed type (allowedSELinuxTypes in the policy), no user or role."
+  - expression: >-
+      variables.containers.all(c, !has(c.securityContext) || !has(c.securityContext.seLinuxOptions) || ((!has(c.securityContext.seLinuxOptions.type) || c.securityContext.seLinuxOptions.type in variables.allowedSELinuxTypes) && !has(c.securityContext.seLinuxOptions.user) && !has(c.securityContext.seLinuxOptions.role)))
+    message: "Containers' seLinuxOptions may only set an allowed type (allowedSELinuxTypes in the policy), no user or role."

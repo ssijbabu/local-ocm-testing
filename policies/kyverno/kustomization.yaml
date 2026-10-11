@@ -1,0 +1,20 @@
+# Kyverno policies, on every cluster (scripts/install-kyverno.sh): pod security, after Azure Policy's
+# built-in Kubernetes policies — one ValidatingPolicy each, Audit-only (violations show in
+# PolicyReports, nothing is blocked), with its own excludedNamespaces and settings at the top of the file.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+resources:
+- pod-security/disallow-automount-service-account-token.yaml
+- pod-security/disallow-host-namespaces.yaml
+- pod-security/disallow-privilege-escalation.yaml
+- pod-security/disallow-privileged-containers.yaml
+- pod-security/require-pod-labels.yaml
+- pod-security/require-read-only-root-filesystem.yaml
+- pod-security/restrict-host-network-ports.yaml
+- pod-security/restrict-host-paths.yaml
+- pod-security/restrict-seccomp.yaml
+- pod-security/restrict-selinux.yaml
+- pod-security/restrict-user-group-ids.yaml
+- pod-security/restrict-volume-types.yaml
+# OCM: automountServiceAccountToken false, RuntimeDefault seccomp and app.kubernetes.io/name on OCM pods (MutatingPolicy).
+- ocm/ocm-pod-security-defaults.yaml

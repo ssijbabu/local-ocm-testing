@@ -1,0 +1,20 @@
+# OCM agents must set memory limits
+apiVersion: constraints.gatekeeper.sh/v1beta1
+kind: K8sRequireMemoryLimits
+metadata:
+  name: ocm-require-memory-limits
+spec:
+  # dryrun: violations are recorded (audit, in this constraint's status); nothing is blocked. Set
+  # deny to enforce, or warn to also warn at admission.
+  enforcementAction: dryrun
+  match:
+    kinds:
+    - apiGroups: [""]
+      kinds: [Pod]
+    - apiGroups: [apps]
+      kinds: [Deployment, DaemonSet, StatefulSet]
+    - apiGroups: [batch]
+      kinds: [Job, CronJob]
+    # Namespaced: only these namespaces (like the Kyverno NamespacedValidatingPolicy).
+    namespaces:
+    - open-cluster-management-agent

@@ -1,0 +1,11 @@
+{
+  "policy": {
+    "description": "Fleet Console container logs (fleet-logs-<yyyy.MM.dd>, one index a day from the OTel gateway): deleted 3 days after their index was created.",
+    "default_state": "hot",
+    "states": [
+      { "name": "hot", "actions": [], "transitions": [{ "state_name": "delete", "conditions": { "min_index_age": "3d" } }] },
+      { "name": "delete", "actions": [{ "delete": {} }], "transitions": [] }
+    ],
+    "ism_template": [{ "index_patterns": ["fleet-logs-*"], "priority": 100 }]
+  }
+}

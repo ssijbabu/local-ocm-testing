@@ -1,0 +1,21 @@
+# Gatekeeper constraints for the member clusters: pod security, after Azure Policy's built-in Kubernetes
+# policies (the Rego version of policies/kyverno/pod-security), dryrun only — violations are audited, nothing
+# is blocked — plus the OCM namespaced examples.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+resources:
+- disallow-automount-service-account-token.yaml
+- disallow-host-namespaces.yaml
+- disallow-privilege-escalation.yaml
+- disallow-privileged-containers.yaml
+- require-pod-labels.yaml
+- require-read-only-root-filesystem.yaml
+- restrict-host-network-ports.yaml
+- restrict-host-paths.yaml
+- restrict-seccomp.yaml
+- restrict-selinux.yaml
+- restrict-user-group-ids.yaml
+- restrict-volume-types.yaml
+# OCM namespaced examples (open-cluster-management-agent only).
+- ocm-allowed-images.yaml
+- ocm-require-memory-limits.yaml

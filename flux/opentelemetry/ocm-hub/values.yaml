@@ -1,0 +1,60 @@
+# Values specific to ocm-hub, for both its collectors (agent and cluster): the cluster name and
+# environment stamped on everything they send to the gateway. The CaaS Monitoring app shows the
+# environment per cluster (and for its nodes and pods).
+config:
+  processors:
+    resource/cluster:
+      attributes:
+      - key: k8s.cluster.name
+        value: ocm-hub
+        action: upsert
+      - key: deployment.environment.name
+        value: Development
+        action: upsert
+  # The collectors' own metrics (agent/ and cluster/values.yaml) carry the same cluster name.
+  service:
+    telemetry:
+      resource:
+        k8s.cluster.name: ocm-hub
+        deployment.environment.name: Development
+  # The cluster collector's policy objects (cluster/values.yaml pulls them with k8sobjects/local):
+  # Kyverno on the hub (flux/kyverno). The agent shares this file and ignores the receiver.
+  receivers:
+    k8sobjects/local:
+      objects:
+        # Kyverno (flux/kyverno, on every cluster): its policies and exceptions, and the PolicyReports
+        # with their results, for the Policies page.
+        - {name: validatingpolicies, group: policies.kyverno.io, mode: pull, interval: 1m}
+        - {name: mutatingpolicies, group: policies.kyverno.io, mode: pull, interval: 1m}
+        - {name: generatingpolicies, group: policies.kyverno.io, mode: pull, interval: 1m}
+        - {name: imagevalidatingpolicies, group: policies.kyverno.io, mode: pull, interval: 1m}
+        - {name: deletingpolicies, group: policies.kyverno.io, mode: pull, interval: 1m}
+        # Their namespaced forms: each lives in, and only applies to, its own namespace.
+        - {name: namespacedvalidatingpolicies, group: policies.kyverno.io, mode: pull, interval: 1m}
+        - {name: namespacedmutatingpolicies, group: policies.kyverno.io, mode: pull, interval: 1m}
+        - {name: namespacedgeneratingpolicies, group: policies.kyverno.io, mode: pull, interval: 1m}
+        - {name: namespacedimagevalidatingpolicies, group: policies.kyverno.io, mode: pull, interval: 1m}
+        - {name: namespaceddeletingpolicies, group: policies.kyverno.io, mode: pull, interval: 1m}
+        # Kyverno's older (deprecated, still supported) kinds.
+        - {name: clusterpolicies, group: kyverno.io, mode: pull, interval: 1m}
+        - {name: policies, group: kyverno.io, mode: pull, interval: 1m}
+        - {name: cleanuppolicies, group: kyverno.io, mode: pull, interval: 1m}
+        - {name: clustercleanuppolicies, group: kyverno.io, mode: pull, interval: 1m}
+        - {name: policyexceptions, group: policies.kyverno.io, mode: pull, interval: 1m}
+        - {name: policyreports, group: wgpolicyk8s.io, mode: pull, interval: 1m}
+        - {name: clusterpolicyreports, group: wgpolicyk8s.io, mode: pull, interval: 1m}
+        # Kyverno's intermediate reports: written at admission or by a background scan, merged into the
+        # PolicyReports within seconds — pulled more often to catch them at all.
+        - {name: ephemeralreports, group: reports.kyverno.io, mode: pull, interval: 30s}
+        - {name: clusterephemeralreports, group: reports.kyverno.io, mode: pull, interval: 30s}
+        # OCM's hub objects (Fleet Console's OCM pages): managed clusters and their sets, placements and
+        # their decisions, ManifestWorks and their replica sets, add-ons.
+        - {name: managedclusters, group: cluster.open-cluster-management.io, mode: pull, interval: 1m}
+        - {name: managedclustersets, group: cluster.open-cluster-management.io, mode: pull, interval: 2m}
+        - {name: managedclustersetbindings, group: cluster.open-cluster-management.io, mode: pull, interval: 2m}
+        - {name: placements, group: cluster.open-cluster-management.io, mode: pull, interval: 1m}
+        - {name: placementdecisions, group: cluster.open-cluster-management.io, mode: pull, interval: 1m}
+        - {name: manifestworks, group: work.open-cluster-management.io, mode: pull, interval: 1m}
+        - {name: manifestworkreplicasets, group: work.open-cluster-management.io, mode: pull, interval: 1m}
+        - {name: managedclusteraddons, group: addon.open-cluster-management.io, mode: pull, interval: 2m}
+        - {name: clustermanagementaddons, group: addon.open-cluster-management.io, mode: pull, interval: 2m}

@@ -1,0 +1,46 @@
+# OCM klusterlet operator: default deny plus what it needs.
+---
+# Default deny: no traffic in or out of any pod in the namespace unless another policy allows it.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: default-deny-all
+  namespace: open-cluster-management
+spec:
+  podSelector: {}
+  policyTypes: [Ingress, Egress]
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: allow-dns-egress
+  namespace: open-cluster-management
+spec:
+  podSelector: {}
+  policyTypes: [Egress]
+  egress:
+  - to:
+    - namespaceSelector:
+        matchLabels: {kubernetes.io/metadata.name: kube-system}
+      podSelector:
+        matchLabels: {k8s-app: kube-dns}
+    ports:
+    - {protocol: UDP, port: 53}
+    - {protocol: TCP, port: 53}
+---
+# The Kubernetes API server (Service kubernetes:443 is DNAT'd to the control-plane node's :6443 before
+# the policy is evaluated). 172.18.0.0/16 is the docker network "kind"; in a real cluster use the
+# API server's address(es).
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: allow-apiserver-egress
+  namespace: open-cluster-management
+spec:
+  podSelector: {}
+  policyTypes: [Egress]
+  egress:
+  - to:
+    - ipBlock: {cidr: 172.18.0.0/16}
+    ports:
+    - {protocol: TCP, port: 6443}

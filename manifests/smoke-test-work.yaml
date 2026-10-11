@@ -1,0 +1,15 @@
+apiVersion: work.open-cluster-management.io/v1
+kind: ManifestWork
+metadata:
+  name: smoke-test
+  namespace: __CLUSTER__
+spec:
+  workload:
+    manifests:
+    - apiVersion: v1
+      kind: ConfigMap
+      metadata:
+        name: ocm-smoke-test
+        namespace: default
+      data:
+        cluster: __CLUSTER__

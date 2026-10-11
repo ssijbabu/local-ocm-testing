@@ -1,0 +1,132 @@
+# opentelemetry-collector chart values: the agent, one pod per node on every cluster.
+#
+# Collects node/pod/container metrics from the kubelet, enriches them with Kubernetes metadata,
+# tags them with the cluster name (<cluster>/values.yaml), and forwards them over OTLP to the hub
+# gateway. Applications can also send OTLP to the agent's pod (port 4317/4318; no host ports).
+
+mode: daemonset
+
+image:
+  repository: otel/opentelemetry-collector-k8s
+
+presets:
+  # kubeletstats receiver + RBAC to read the kubelet's stats API.
+  kubeletMetrics:
+    enabled: true
+  # k8sattributes processor + RBAC: adds pod, namespace, deployment... attributes.
+  kubernetesAttributes:
+    enabled: true
+  # filelog receiver on /var/log/pods: the containers' logs (Fleet Console's Logs), with the pod,
+  # namespace and container from the file path. The gateway writes them to fleet-logs-<date>.
+  logsCollection:
+    enabled: true
+
+# Pod security (policies/kyverno/pod-security): the runtime's default seccomp profile, no privilege
+# escalation, no capabilities and a read-only root filesystem — the collector writes nothing to disk.
+#
+# The agent runs as root (uid 0): the container logs it reads (/var/log/pods) are root's, mode 0640.
+# Root without any capability (drop ALL) reads them as their owner and can do nothing else root can.
+podSecurityContext:
+  runAsNonRoot: false
+  runAsUser: 0
+  runAsGroup: 0
+  seccompProfile:
+    type: RuntimeDefault
+securityContext:
+  runAsNonRoot: false
+  allowPrivilegeEscalation: false
+  readOnlyRootFilesystem: true
+  capabilities:
+    drop: [ALL]
+
+# Only OTLP; the chart's Jaeger and Zipkin ports are not needed. No host ports either (the chart
+# opens 4317/4318 on the node for applications to send to their node's agent; none do): OTLP stays
+# reachable on the pod.
+ports:
+  otlp:
+    hostPort: null
+  otlp-http:
+    hostPort: null
+  jaeger-compact:
+    enabled: false
+  jaeger-thrift:
+    enabled: false
+  jaeger-grpc:
+    enabled: false
+  zipkin:
+    enabled: false
+
+resources:
+  requests:
+    cpu: 10m
+    memory: 64Mi
+  limits:
+    memory: 256Mi
+
+config:
+  receivers:
+    # The logsCollection preset's receiver: skip every collector's own logs (the gateway logs a line per
+    # batch it exports), not only this agent's.
+    file_log:
+      exclude: [/var/log/pods/observability_otel-*/*/*.log]
+    kubeletstats:
+      collection_interval: 30s
+      # kind's kubelet serves a self-signed certificate.
+      insecure_skip_verify: true
+    # Dropped: the chart's default Jaeger, Zipkin and self-scrape receivers.
+    jaeger: null
+    zipkin: null
+    prometheus: null
+
+  processors:
+    # k8s.cluster.name is set per cluster in <cluster>/values.yaml.
+    resource/cluster:
+      attributes: []
+
+  exporters:
+    # The hub gateway: its NodePort on the hub's node, reachable from every cluster over the docker
+    # network "kind".
+    otlp/gateway:
+      endpoint: ocm-hub-control-plane:30317
+      tls:
+        insecure: true
+      # The name also resolves to the node's IPv6 address, which pods cannot reach. The default
+      # round_robin keeps redialing every address (a "network is unreachable" warning every few
+      # seconds); pick_first stays on the IPv4 address that connects.
+      balancer_name: pick_first
+
+  service:
+    # The collector's own metrics (otelcol_*: accepted, refused, sent, failed, queue size, ...): still
+    # served on :8888, and also pushed every 30s through the normal pipeline, so the CaaS Monitoring
+    # app's OpenTelemetry page can show each collector's health. service.name tells the collectors
+    # apart; the cluster name is set per cluster (<cluster>/values.yaml).
+    telemetry:
+      metrics:
+        readers:
+        - pull:
+            exporter:
+              prometheus:
+                host: ${env:MY_POD_IP}
+                port: 8888
+        - periodic:
+            interval: 30000
+            exporter:
+              otlp:
+                protocol: grpc
+                endpoint: http://ocm-hub-control-plane:30317
+                insecure: true
+      resource:
+        service.name: otel-agent
+    pipelines:
+      metrics:
+        receivers: [otlp, kubeletstats]
+        processors: [memory_limiter, k8sattributes, resource/cluster, batch]
+        exporters: [otlp/gateway]
+      traces:
+        receivers: [otlp]
+        processors: [memory_limiter, k8sattributes, resource/cluster, batch]
+        exporters: [otlp/gateway]
+      logs:
+        receivers: [otlp]
+        processors: [memory_limiter, k8sattributes, resource/cluster, batch]
+        exporters: [otlp/gateway]

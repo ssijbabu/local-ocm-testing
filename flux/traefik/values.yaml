@@ -1,0 +1,27 @@
+# traefik chart values: the hub's ingress controller (IngressClass "traefik", the default class).
+#
+# kind has no LoadBalancer, and the hub node publishes no host ports, so the web entrypoint is a
+# NodePort (30080). scripts/hub-ingress-proxy.sh forwards localhost:8080 on the Mac to it.
+
+ingressClass:
+  enabled: true
+  isDefaultClass: true
+
+service:
+  spec:
+    type: NodePort
+
+ports:
+  web:
+    nodePort: 30080
+  # HTTP only for local testing; no certificates are set up.
+  websecure:
+    expose:
+      default: false
+
+resources:
+  requests:
+    cpu: 20m
+    memory: 64Mi
+  limits:
+    memory: 256Mi

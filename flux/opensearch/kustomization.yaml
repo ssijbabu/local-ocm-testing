@@ -1,0 +1,16 @@
+# OpenSearch on the hub (no Dashboards). Applied with
+#   kubectl --context kind-ocm-hub apply -k flux/opensearch
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+namespace: flux-system
+resources:
+- helmrepository.yaml
+- helmrelease.yaml
+configMapGenerator:
+- name: opensearch-values
+  files:
+  - values.yaml
+generatorOptions:
+  disableNameSuffixHash: true
+  labels:
+    reconcile.fluxcd.io/watch: Enabled

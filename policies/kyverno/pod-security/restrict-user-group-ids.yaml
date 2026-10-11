@@ -1,0 +1,62 @@
+# Kubernetes cluster pods and containers should only run with approved user and group IDs
+apiVersion: policies.kyverno.io/v1
+kind: ValidatingPolicy
+metadata:
+  name: restrict-user-group-ids
+  annotations:
+    policies.kyverno.io/title: Kubernetes cluster pods and containers should only run with approved user and group IDs
+    policies.kyverno.io/description: Containers must run as a non-root user; group IDs (runAsGroup, fsGroup, supplementalGroups), where set, must be in the approved range.
+spec:
+  # Audit: violations are recorded in PolicyReports; nothing is blocked. Set [Deny] to enforce.
+  validationActions: [Audit]
+  failurePolicy: Ignore
+  evaluation:
+    background:
+      enabled: true
+  matchConstraints:
+    resourceRules:
+    - apiGroups: [""]
+      apiVersions: [v1]
+      operations: [CREATE, UPDATE]
+      resources: [pods]
+    # excludedNamespaces: pods in these namespaces are not checked.
+    namespaceSelector:
+      matchExpressions:
+      - key: kubernetes.io/metadata.name
+        operator: NotIn
+        values:
+        - kube-system
+        - kyverno
+  # Also checks the pod templates of Deployments, DaemonSets, StatefulSets, Jobs and CronJobs.
+  autogen:
+    podControllers:
+      controllers: [deployments, daemonsets, statefulsets, jobs, cronjobs]
+  variables:
+  # Every container of the pod: regular, init and ephemeral.
+  - name: containers
+    expression: >-
+      object.spec.containers + (has(object.spec.initContainers) ? object.spec.initContainers : []) + (has(object.spec.ephemeralContainers) ? object.spec.ephemeralContainers : [])
+  # minId / maxId: the approved range for group IDs.
+  - name: minId
+    expression: >-
+      1
+  - name: maxId
+    expression: >-
+      65535
+  # The pod's securityContext.
+  - name: podSc
+    expression: >-
+      has(object.spec.securityContext) ? object.spec.securityContext : {}
+  validations:
+  - expression: >-
+      variables.containers.all(c, (has(c.securityContext) && has(c.securityContext.runAsNonRoot) ? c.securityContext.runAsNonRoot : (has(variables.podSc.runAsNonRoot) && variables.podSc.runAsNonRoot)) || (has(c.securityContext) && has(c.securityContext.runAsUser) ? c.securityContext.runAsUser > 0 : (has(variables.podSc.runAsUser) && variables.podSc.runAsUser > 0)))
+    message: "Containers must run as non-root (runAsNonRoot: true or a non-zero runAsUser)."
+  - expression: >-
+      (!has(variables.podSc.runAsGroup) || (variables.podSc.runAsGroup >= variables.minId && variables.podSc.runAsGroup <= variables.maxId)) && variables.containers.all(c, !has(c.securityContext) || !has(c.securityContext.runAsGroup) || (c.securityContext.runAsGroup >= variables.minId && c.securityContext.runAsGroup <= variables.maxId))
+    message: "runAsGroup must be in the approved range (minId-maxId in the policy)."
+  - expression: >-
+      !has(variables.podSc.fsGroup) || (variables.podSc.fsGroup >= variables.minId && variables.podSc.fsGroup <= variables.maxId)
+    message: "fsGroup must be in the approved range (minId-maxId in the policy)."
+  - expression: >-
+      !has(variables.podSc.supplementalGroups) || variables.podSc.supplementalGroups.all(g, g >= variables.minId && g <= variables.maxId)
+    message: "supplementalGroups must be in the approved range (minId-maxId in the policy)."

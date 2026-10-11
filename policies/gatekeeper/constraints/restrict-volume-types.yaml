@@ -1,0 +1,32 @@
+# Kubernetes cluster pods should only use allowed volume types
+apiVersion: constraints.gatekeeper.sh/v1beta1
+kind: K8sRestrictVolumeTypes
+metadata:
+  name: restrict-volume-types
+spec:
+  # dryrun: violations are recorded (audit, in this constraint's status); nothing is blocked. Set
+  # deny to enforce, or warn to also warn at admission.
+  enforcementAction: dryrun
+  match:
+    kinds:
+    - apiGroups: [""]
+      kinds: [Pod]
+    - apiGroups: [apps]
+      kinds: [Deployment, DaemonSet, StatefulSet]
+    - apiGroups: [batch]
+      kinds: [Job, CronJob]
+    # excludedNamespaces: pods in these namespaces are not checked.
+    excludedNamespaces:
+    - kube-system
+    - gatekeeper-system
+  parameters:
+    # allowedVolumeTypes: the volume types pods may use.
+    allowedVolumeTypes:
+    - configMap
+    - emptyDir
+    - projected
+    - downwardAPI
+    - persistentVolumeClaim
+    - secret
+    - csi
+    - ephemeral

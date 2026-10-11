@@ -1,0 +1,74 @@
+# MutatingPolicy: secure defaults for every new pod in the OCM namespaces, so they pass the pod-security
+# policies they otherwise fail. OCM's operators generate these pods' Deployments (and would revert edits
+# to them), so the pods are changed at creation instead:
+#   - automountServiceAccountToken: false (disallow-automount-service-account-token). The pods keep their
+#     API token: Kubernetes' ServiceAccount admission plugin injects the projected kube-api-access-*
+#     volume before admission webhooks run, and OCM's controllers and agents need it.
+#   - seccompProfile RuntimeDefault, when the pod sets none (restrict-seccomp).
+#   - the label app.kubernetes.io/name, from the pod's app label (require-pod-labels).
+# The operator-generated Deployments' pod templates are unchanged and still report those violations.
+apiVersion: policies.kyverno.io/v1
+kind: MutatingPolicy
+metadata:
+  name: ocm-pod-security-defaults
+  annotations:
+    policies.kyverno.io/title: Secure defaults for OCM pods
+    policies.kyverno.io/description: OCM pods get automountServiceAccountToken false, RuntimeDefault seccomp and app.kubernetes.io/name at creation.
+spec:
+  # Never block pod creation if Kyverno is unavailable.
+  failurePolicy: Ignore
+  # Pods only, at admission: no background scan of existing resources, and no Deployment/DaemonSet/...
+  # variants — both would only report "mutation is not applied" for the operator-managed workloads.
+  evaluation:
+    background:
+      enabled: false
+  autogen:
+    podControllers:
+      controllers: []
+  matchConstraints:
+    resourceRules:
+    - apiGroups: [""]
+      apiVersions: [v1]
+      operations: [CREATE]
+      resources: [pods]
+    namespaceSelector:
+      matchExpressions:
+      - key: kubernetes.io/metadata.name
+        operator: In
+        values:
+        - open-cluster-management
+        - open-cluster-management-hub
+        - open-cluster-management-agent
+        - open-cluster-management-agent-addon
+  variables:
+  - name: labels
+    expression: "has(object.metadata.labels) ? object.metadata.labels : {}"
+  - name: hasSeccomp
+    expression: "has(object.spec.securityContext) && has(object.spec.securityContext.seccompProfile)"
+  mutations:
+  - patchType: ApplyConfiguration
+    applyConfiguration:
+      expression: >-
+        Object{
+          spec: Object.spec{
+            automountServiceAccountToken: false
+          }
+        }
+  - patchType: ApplyConfiguration
+    applyConfiguration:
+      expression: >-
+        variables.hasSeccomp ? Object{} : Object{
+          spec: Object.spec{
+            securityContext: Object.spec.securityContext{
+              seccompProfile: Object.spec.securityContext.seccompProfile{type: "RuntimeDefault"}
+            }
+          }
+        }
+  - patchType: ApplyConfiguration
+    applyConfiguration:
+      expression: >-
+        'app.kubernetes.io/name' in variables.labels || !('app' in variables.labels) ? Object{} : Object{
+          metadata: Object.metadata{
+            labels: {"app.kubernetes.io/name": variables.labels['app']}
+          }
+        }

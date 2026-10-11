@@ -1,0 +1,46 @@
+# Kubernetes cluster pods should only use allowed volume types
+apiVersion: policies.kyverno.io/v1
+kind: ValidatingPolicy
+metadata:
+  name: restrict-volume-types
+  annotations:
+    policies.kyverno.io/title: Kubernetes cluster pods should only use allowed volume types
+    policies.kyverno.io/description: Pods may only use the allowed volume types (by default the Pod Security restricted set).
+spec:
+  # Audit: violations are recorded in PolicyReports; nothing is blocked. Set [Deny] to enforce.
+  validationActions: [Audit]
+  failurePolicy: Ignore
+  evaluation:
+    background:
+      enabled: true
+  matchConstraints:
+    resourceRules:
+    - apiGroups: [""]
+      apiVersions: [v1]
+      operations: [CREATE, UPDATE]
+      resources: [pods]
+    # excludedNamespaces: pods in these namespaces are not checked.
+    namespaceSelector:
+      matchExpressions:
+      - key: kubernetes.io/metadata.name
+        operator: NotIn
+        values:
+        - kube-system
+        - kyverno
+  # Also checks the pod templates of Deployments, DaemonSets, StatefulSets, Jobs and CronJobs.
+  autogen:
+    podControllers:
+      controllers: [deployments, daemonsets, statefulsets, jobs, cronjobs]
+  variables:
+  # Every container of the pod: regular, init and ephemeral.
+  - name: containers
+    expression: >-
+      object.spec.containers + (has(object.spec.initContainers) ? object.spec.initContainers : []) + (has(object.spec.ephemeralContainers) ? object.spec.ephemeralContainers : [])
+  # allowedVolumeTypes: the volume sources pods may use.
+  - name: allowedVolumeTypes
+    expression: >-
+      ['configMap', 'emptyDir', 'projected', 'downwardAPI', 'persistentVolumeClaim', 'secret', 'csi', 'ephemeral']
+  validations:
+  - expression: >-
+      !has(object.spec.volumes) || object.spec.volumes.all(v, v.all(k, k == 'name' || k in variables.allowedVolumeTypes))
+    message: "Pods may only use the allowed volume types (allowedVolumeTypes in the policy)."

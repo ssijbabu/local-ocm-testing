@@ -1,0 +1,16 @@
+# Applied to ocm-member2 with `kubectl --context kind-ocm-member2 apply -k flux/opentelemetry/ocm-member2`.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+namespace: flux-system
+resources:
+- ../common
+- ../agent
+- ../cluster
+configMapGenerator:
+- name: otel-agent-cluster-values
+  files:
+  - values.yaml
+generatorOptions:
+  disableNameSuffixHash: true
+  labels:
+    reconcile.fluxcd.io/watch: Enabled

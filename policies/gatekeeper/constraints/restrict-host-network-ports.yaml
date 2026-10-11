@@ -1,0 +1,27 @@
+# Kubernetes cluster pods should only use approved host network and port range
+apiVersion: constraints.gatekeeper.sh/v1beta1
+kind: K8sRestrictHostNetworkPorts
+metadata:
+  name: restrict-host-network-ports
+spec:
+  # dryrun: violations are recorded (audit, in this constraint's status); nothing is blocked. Set
+  # deny to enforce, or warn to also warn at admission.
+  enforcementAction: dryrun
+  match:
+    kinds:
+    - apiGroups: [""]
+      kinds: [Pod]
+    - apiGroups: [apps]
+      kinds: [Deployment, DaemonSet, StatefulSet]
+    - apiGroups: [batch]
+      kinds: [Job, CronJob]
+    # excludedNamespaces: pods in these namespaces are not checked.
+    excludedNamespaces:
+    - kube-system
+    - gatekeeper-system
+  parameters:
+    # allowHostNetwork: whether pods may use hostNetwork. minPort-maxPort: the allowed host ports
+    # (0-0: none).
+    allowHostNetwork: false
+    minPort: 0
+    maxPort: 0

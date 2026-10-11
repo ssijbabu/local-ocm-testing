@@ -1,0 +1,39 @@
+apiVersion: helm.toolkit.fluxcd.io/v2
+kind: HelmRelease
+metadata:
+  name: klusterlet
+spec:
+  interval: 5m
+  releaseName: klusterlet
+  targetNamespace: open-cluster-management
+  storageNamespace: open-cluster-management
+  chart:
+    spec:
+      chart: klusterlet
+      version: 1.4.0
+      sourceRef:
+        kind: HelmRepository
+        name: ocm
+  install:
+    createNamespace: true
+    crds: CreateReplace
+    remediation:
+      retries: 3
+  upgrade:
+    crds: CreateReplace
+    remediation:
+      retries: 3
+  # Merged in order; later entries win.
+  valuesFrom:
+  # Shared: mode, registration driver, image overrides (base/values.yaml).
+  - kind: ConfigMap
+    name: klusterlet-values
+    valuesKey: values.yaml
+  # Per cluster: clusterName (<cluster>/values.yaml).
+  - kind: ConfigMap
+    name: klusterlet-cluster-values
+    valuesKey: values.yaml
+  # bootstrapHubKubeConfig, created by scripts/04-install-members.sh.
+  - kind: Secret
+    name: klusterlet-bootstrap-values
+    valuesKey: values.yaml

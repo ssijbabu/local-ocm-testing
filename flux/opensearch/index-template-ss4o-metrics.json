@@ -1,0 +1,24 @@
+{
+  "index_patterns": ["ss4o_metrics-*"],
+  "priority": 100,
+  "template": {
+    "mappings": {
+      "properties": {
+        "count": { "type": "long" },
+        "sum": { "type": "double" },
+        "min": { "type": "double" },
+        "max": { "type": "double" },
+        "buckets": {
+          "properties": {
+            "count": { "type": "long" },
+            "min": { "type": "double" },
+            "max": { "type": "double" }
+          }
+        }
+      }
+    }
+  },
+  "_meta": {
+    "description": "Histogram fields of the opensearch exporter's metric documents, typed up front: left to dynamic mapping, a bucket bound that is a whole number (long) in one data point and a fraction (float) in another rejects the whole bulk request (mapper [buckets.max] cannot be changed from type [float] to [long])."
+  }
+}

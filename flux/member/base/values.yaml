@@ -1,0 +1,23 @@
+# klusterlet chart values shared by both member clusters. clusterName is set per cluster in
+# flux/member/<cluster>/values.yaml; bootstrapHubKubeConfig comes from a Secret.
+
+klusterlet:
+  create: true
+  # Registration and work run as separate agents in open-cluster-management-agent
+  # (the chart default is Singleton).
+  mode: Default
+  name: klusterlet
+  registrationConfiguration:
+    # gRPC: the agents reach the hub through its gRPC server (ocm-hub-control-plane:30090), not the
+    # hub API server; the connection details are the bootstrap Secret's config.yaml
+    # (scripts/04-install-members.sh).
+    registrationDriver:
+      authType: grpc
+
+# Public OCM v1.4.0 images, set explicitly instead of relying on the chart's appVersion.
+images:
+  overrides:
+    registrationImage: quay.io/open-cluster-management/registration:v1.4.0
+    workImage: quay.io/open-cluster-management/work:v1.4.0
+    operatorImage: quay.io/open-cluster-management/registration-operator:v1.4.0
+  imagePullPolicy: IfNotPresent

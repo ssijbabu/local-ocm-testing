@@ -1,0 +1,20 @@
+# Dependencies and build output
+node_modules/
+target/
+build/
+dist/
+*.zip
+*.tgz
+
+# Filled-in secrets: only the *.example.yaml templates belong in git
+*-secret.yaml
+!*-secret.example.yaml
+*.env
+.env*
+*kubeconfig*
+
+# OS / editor
+.DS_Store
+*.log
+.vscode/
+.idea/

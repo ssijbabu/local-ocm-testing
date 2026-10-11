@@ -1,0 +1,15 @@
+# The per-node agent collector, on every cluster. Each flux/opentelemetry/<cluster> overlay adds
+# the cluster name.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+namespace: flux-system
+resources:
+- helmrelease.yaml
+configMapGenerator:
+- name: otel-agent-values
+  files:
+  - values.yaml
+generatorOptions:
+  disableNameSuffixHash: true
+  labels:
+    reconcile.fluxcd.io/watch: Enabled

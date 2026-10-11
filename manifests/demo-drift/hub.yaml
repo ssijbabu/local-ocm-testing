@@ -1,0 +1,89 @@
+# Fleet Console Compare demo — the copy on ocm-hub. Compare the two in Fleet Console:
+#   Deployments → drift-demo/shop-api → Compare   (or /app/fleetConsole/compare?resource=deployments&namespace=drift-demo&name=shop-api)
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: drift-demo
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: shop-api-config
+  namespace: drift-demo
+data:
+  FEATURE_CHECKOUT_V2: "false"
+  CACHE_TTL: "60"
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: shop-api
+  namespace: drift-demo
+  labels:
+    app.kubernetes.io/name: shop-api
+    tier: backend
+spec:
+  replicas: 2
+  selector:
+    matchLabels:
+      app: shop-api
+  template:
+    metadata:
+      labels:
+        app: shop-api
+        app.kubernetes.io/name: shop-api
+        tier: backend
+    spec:
+      automountServiceAccountToken: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 101
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: api
+          image: nginxinc/nginx-unprivileged:1.27-alpine
+          ports:
+            - name: http
+              containerPort: 8080
+          env:
+            - name: LOG_LEVEL
+              value: "info"
+            - name: REGION
+              value: "ocm-hub"
+            - name: DB_PASSWORD
+              value: "not-a-real-secret-ocm-hub"
+          envFrom:
+            - configMapRef:
+                name: shop-api-config
+          resources:
+            requests:
+              cpu: 10m
+              memory: 16Mi
+            limits:
+              memory: 64Mi
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: [ALL]
+          volumeMounts:
+            - name: tmp
+              mountPath: /tmp
+      volumes:
+        - name: tmp
+          emptyDir: {}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: shop-api
+  namespace: drift-demo
+spec:
+  type: ClusterIP
+  selector:
+    app: shop-api
+  ports:
+    - name: http
+      port: 80
+      targetPort: 8080

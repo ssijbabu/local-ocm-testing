@@ -1,0 +1,16 @@
+# OPA Gatekeeper on a member cluster. Applied with
+#   kubectl --context kind-<member> apply -k flux/gatekeeper      (or scripts/install-gatekeeper.sh)
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+namespace: flux-system
+resources:
+- helmrepository.yaml
+- helmrelease.yaml
+configMapGenerator:
+- name: gatekeeper-values
+  files:
+  - values.yaml
+generatorOptions:
+  disableNameSuffixHash: true
+  labels:
+    reconcile.fluxcd.io/watch: Enabled

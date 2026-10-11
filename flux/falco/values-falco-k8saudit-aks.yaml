@@ -1,0 +1,94 @@
+# falco chart values: Falco for AKS audit events, plugin-only. The k8saudit-aks plugin reads an AKS
+# cluster's kube-audit logs from an Azure Event Hub (checkpointing in Azure Blob Storage); the json plugin
+# extracts fields; the k8saudit rules (same k8s_audit source and fields) decide what alerts.
+#
+# No kernel driver and no host access: no privileged container, no hostPath mounts (the /proc mount is
+# only for plugins_hostinfo, turned off), non-root, read-only root filesystem, RuntimeDefault seccomp.
+#
+# The Azure connection details come from the Secret falco-aks-eventhub (not in the repo — see
+# falco-aks-eventhub-secret.example.yaml). replicas is 0 until it exists with real values: the plugin
+# exits on invalid ones, crash-looping the pod.
+
+controller:
+  kind: deployment
+  deployment:
+    replicas: 0
+
+driver:
+  enabled: false
+collectors:
+  enabled: false
+
+podSecurityContext:
+  runAsNonRoot: true
+  runAsUser: 1000
+  runAsGroup: 1000
+  fsGroup: 1000
+  seccompProfile:
+    type: RuntimeDefault
+containerSecurityContext:
+  allowPrivilegeEscalation: false
+  readOnlyRootFilesystem: true
+  capabilities:
+    drop: [ALL]
+
+resources:
+  requests:
+    cpu: 20m
+    memory: 64Mi
+  limits:
+    memory: 256Mi
+
+# The Secret's values as environment variables, which Falco expands in its config (init_config below).
+extra:
+  env:
+  - name: EVENT_HUB_NAMESPACE_CONNECTION_STRING
+    valueFrom: {secretKeyRef: {name: falco-aks-eventhub, key: EVENT_HUB_NAMESPACE_CONNECTION_STRING}}
+  - name: EVENT_HUB_NAME
+    valueFrom: {secretKeyRef: {name: falco-aks-eventhub, key: EVENT_HUB_NAME}}
+  - name: BLOB_STORAGE_CONNECTION_STRING
+    valueFrom: {secretKeyRef: {name: falco-aks-eventhub, key: BLOB_STORAGE_CONNECTION_STRING}}
+  - name: BLOB_STORAGE_CONTAINER_NAME
+    valueFrom: {secretKeyRef: {name: falco-aks-eventhub, key: BLOB_STORAGE_CONTAINER_NAME}}
+
+# falcoctl downloads the plugins and rules at startup (and checks for rule updates weekly).
+falcoctl:
+  artifact:
+    install:
+      securityContext: &falcoctlSecurity
+        allowPrivilegeEscalation: false
+        readOnlyRootFilesystem: true
+        capabilities:
+          drop: [ALL]
+    follow:
+      securityContext: *falcoctlSecurity
+  config:
+    artifact:
+      install:
+        # Not the k8saudit plugin the rules nominally depend on: k8saudit-aks stands in for it.
+        resolveDeps: false
+        refs: [k8saudit-aks:0.6.0, json:0.7.4, k8saudit-rules:0.18.0]
+      follow:
+        refs: [k8saudit-rules:0.18]
+
+falco:
+  json_output: true
+  plugins_hostinfo: false
+  rules_files:
+  - /etc/falco/k8s_audit_rules.yaml
+  - /etc/falco/rules.d
+  load_plugins: [k8saudit-aks, json]
+  plugins:
+  - name: k8saudit-aks
+    library_path: libk8saudit-aks.so
+    init_config:
+      event_hub_namespace_connection_string: ${EVENT_HUB_NAMESPACE_CONNECTION_STRING}
+      event_hub_name: ${EVENT_HUB_NAME}
+      blob_storage_connection_string: ${BLOB_STORAGE_CONNECTION_STRING}
+      blob_storage_container_name: ${BLOB_STORAGE_CONTAINER_NAME}
+      rate_limit_events_per_second: 100
+      rate_limit_burst: 200
+    open_params: ""
+  - name: json
+    library_path: libjson.so
+    init_config: ""

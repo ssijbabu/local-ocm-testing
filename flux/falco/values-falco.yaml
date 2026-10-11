@@ -1,0 +1,21 @@
+# falco chart values: Falco 0.45 watching syscalls on every node (DaemonSet) with the modern eBPF driver
+# (CO-RE, needs the kernel's BTF — kind's LinuxKit 6.12 kernel has it) and the default falco-rules.
+# Kernel-level monitoring needs privileges and host access by design: it fails most pod-security
+# policies, unlike falco-k8saudit-aks.
+
+driver:
+  kind: modern_ebpf
+
+# Container and Kubernetes metadata on events, from containerd.
+collectors:
+  enabled: true
+
+resources:
+  requests:
+    cpu: 50m
+    memory: 128Mi
+  limits:
+    memory: 512Mi
+
+falco:
+  json_output: true

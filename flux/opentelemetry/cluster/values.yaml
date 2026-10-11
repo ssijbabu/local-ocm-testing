@@ -1,0 +1,343 @@
+# opentelemetry-collector chart values: the cluster collector, one replica on every cluster.
+#
+# Cluster-level state the per-node agent cannot see, forwarded over OTLP to the hub gateway like the
+# agent's data: object metrics from the Kubernetes API (k8s_cluster: node conditions and allocatable,
+# pod phase, container restarts and requests, workload status, namespaces, quotas, PVCs), Kubernetes
+# events (k8sobjects, as logs) and the API server's own metrics. The CaaS Monitoring Dashboard plugin
+# (opensearch-dashboards/) reads all of it from OpenSearch. k8s_cluster must run once per cluster,
+# hence a single-replica Deployment.
+
+mode: deployment
+replicaCount: 1
+
+# Keep monitoring a cluster in maintenance (scripts/maintenance.sh cordons every node): like the
+# agent DaemonSet, the collector may still be scheduled on cordoned nodes, e.g. after an upgrade.
+tolerations:
+- key: node.kubernetes.io/unschedulable
+  operator: Exists
+  effect: NoSchedule
+
+image:
+  repository: otel/opentelemetry-collector-k8s
+
+presets:
+  # k8s_cluster receiver + RBAC.
+  clusterMetrics:
+    enabled: true
+  # k8sobjects receiver + RBAC (its objects are set below).
+  kubernetesEvents:
+    enabled: true
+
+# The clusterMetrics preset's RBAC does not cover the optional PVC/PV metrics enabled below; the API
+# server scrape needs its /metrics endpoint and endpoint discovery.
+clusterRole:
+  rules:
+  - apiGroups: [""]
+    resources: [persistentvolumeclaims, persistentvolumes]
+    verbs: [get, list, watch]
+  - nonResourceURLs: [/metrics]
+    verbs: [get]
+  - apiGroups: [""]
+    resources: [endpoints]
+    verbs: [get, list, watch]
+  - apiGroups: [discovery.k8s.io]
+    resources: [endpointslices]
+    verbs: [get, list, watch]
+  # The Flux objects pulled below (the CaaS Monitoring app's Flux page).
+  - apiGroups: [source.toolkit.fluxcd.io]
+    resources: [gitrepositories, helmrepositories, helmcharts, ocirepositories, buckets, externalartifacts]
+    verbs: [get, list, watch]
+  - apiGroups: [helm.toolkit.fluxcd.io]
+    resources: [helmreleases]
+    verbs: [get, list, watch]
+  # The Kyverno objects pulled on the hub (ocm-hub/values.yaml; the app's Policies page).
+  - apiGroups: [policies.kyverno.io]
+    resources: [validatingpolicies, mutatingpolicies, generatingpolicies, imagevalidatingpolicies, deletingpolicies, policyexceptions,
+      namespacedvalidatingpolicies, namespacedmutatingpolicies, namespacedgeneratingpolicies, namespacedimagevalidatingpolicies, namespaceddeletingpolicies]
+    verbs: [get, list, watch]
+  - apiGroups: [kyverno.io]
+    resources: [clusterpolicies, policies, cleanuppolicies, clustercleanuppolicies]
+    verbs: [get, list, watch]
+  - apiGroups: [wgpolicyk8s.io]
+    resources: [policyreports, clusterpolicyreports]
+    verbs: [get, list, watch]
+  - apiGroups: [reports.kyverno.io]
+    resources: [ephemeralreports, clusterephemeralreports]
+    verbs: [get, list, watch]
+  # The Fleet Console inventory (k8sobjects above) the k8s_cluster preset's role does not cover.
+  # Secrets are not here: they are never pulled.
+  - apiGroups: [""]
+    resources: [configmaps, serviceaccounts]
+    verbs: [get, list, watch]
+  - apiGroups: [networking.k8s.io]
+    resources: [ingresses, networkpolicies]
+    verbs: [get, list, watch]
+  - apiGroups: [storage.k8s.io]
+    resources: [storageclasses]
+    verbs: [get, list, watch]
+  - apiGroups: [policy]
+    resources: [poddisruptionbudgets]
+    verbs: [get, list, watch]
+  # OCM's hub objects, pulled on the hub (ocm-hub/values.yaml).
+  - apiGroups: [cluster.open-cluster-management.io, work.open-cluster-management.io, addon.open-cluster-management.io]
+    resources: ["*"]
+    verbs: [get, list, watch]
+  # The OPA Gatekeeper objects pulled on the members (<cluster>/values.yaml): its templates, the
+  # constraints (one kind per template, with their audit violations) and mutators.
+  - apiGroups: [templates.gatekeeper.sh]
+    resources: [constrainttemplates]
+    verbs: [get, list, watch]
+  - apiGroups: [constraints.gatekeeper.sh, mutations.gatekeeper.sh]
+    resources: ["*"]
+    verbs: [get, list, watch]
+
+# Receives nothing over the network: no ports, so no Service either (one without ports is invalid).
+service:
+  enabled: false
+ports:
+  otlp:
+    enabled: false
+  otlp-http:
+    enabled: false
+  jaeger-compact:
+    enabled: false
+  jaeger-thrift:
+    enabled: false
+  jaeger-grpc:
+    enabled: false
+  zipkin:
+    enabled: false
+
+# Pod security (policies/kyverno/pod-security): non-root as the image's own user (10001), the
+# runtime's default seccomp profile, no privilege escalation and a read-only root filesystem — the
+# collector writes nothing to disk.
+podSecurityContext:
+  runAsNonRoot: true
+  runAsUser: 10001
+  runAsGroup: 10001
+  seccompProfile:
+    type: RuntimeDefault
+securityContext:
+  runAsNonRoot: true
+  allowPrivilegeEscalation: false
+  readOnlyRootFilesystem: true
+  capabilities:
+    drop: [ALL]
+
+resources:
+  requests:
+    cpu: 10m
+    memory: 64Mi
+  # 256Mi was OOM-killed every couple of hours: the pulls of every Pod, Flux and policy object
+  # every minute arrive in bursts.
+  limits:
+    memory: 512Mi
+
+config:
+  receivers:
+    k8s_cluster:
+      collection_interval: 30s
+      node_conditions_to_report: [Ready, MemoryPressure, DiskPressure, PIDPressure]
+      allocatable_types_to_report: [cpu, memory, ephemeral-storage]
+      metrics:
+        k8s.persistentvolumeclaim.status.phase:
+          enabled: true
+        k8s.persistentvolumeclaim.storage.capacity:
+          enabled: true
+        k8s.persistentvolume.storage.capacity:
+          enabled: true
+        k8s.container.status.reason:
+          enabled: true
+      resource_attributes:
+        k8s.kubelet.version:
+          enabled: true
+        # Not container.runtime as well: OpenSearch maps resource.container.runtime as an object
+        # (for .version) and rejects documents that also carry it as a string.
+        container.runtime.version:
+          enabled: true
+        os.description:
+          enabled: true
+        os.type:
+          enabled: true
+
+    # The API server's request counters and workqueue depth (Control Plane page). Only these few
+    # series are kept: every data point becomes an OpenSearch document.
+    prometheus/apiserver:
+      config:
+        scrape_configs:
+        - job_name: kubernetes-apiservers
+          scrape_interval: 30s
+          scheme: https
+          kubernetes_sd_configs:
+          - role: endpoints
+            namespaces:
+              names: [default]
+          authorization:
+            credentials_file: /var/run/secrets/kubernetes.io/serviceaccount/token
+          tls_config:
+            ca_file: /var/run/secrets/kubernetes.io/serviceaccount/ca.crt
+          relabel_configs:
+          - source_labels: [__meta_kubernetes_service_name, __meta_kubernetes_endpoint_port_name]
+            action: keep
+            regex: kubernetes;https
+          metric_relabel_configs:
+          - source_labels: [__name__]
+            action: keep
+            regex: apiserver_request_total|workqueue_depth
+
+    # Events as they happen (what the kubernetesEvents preset sets up), the Node objects every 2
+    # minutes (their role labels and spec.unschedulable are not in any metric), and the Flux objects
+    # every minute (their Ready condition, revision and source, for the Flux page). Every cluster here
+    # runs Flux's source and helm controllers, so these resource types exist; the kustomize
+    # controller is not installed, hence no Kustomizations.
+    k8sobjects:
+      objects:
+      - name: events
+        mode: watch
+        group: events.k8s.io
+        exclude_watch_type: [DELETED]
+      # The fleet inventory (the app's Fleet, Clusters, Nodes and Workloads pages): the objects
+      # themselves, with kubelet usage metrics joined on top.
+      - {name: nodes, mode: pull, interval: 1m}
+      - {name: pods, mode: pull, interval: 1m}
+      - {name: daemonsets, group: apps, mode: pull, interval: 1m}
+      # Jobs: whether a Job's pods belong to a CronJob (the Job's owner).
+      - {name: jobs, group: batch, mode: pull, interval: 1m}
+      # Fleet Console (opensearch-dashboards/fleet-console): the rest of the inventory its tables,
+      # details and relations read. Workloads every minute; slower-changing objects every 2 minutes.
+      - {name: deployments, group: apps, mode: pull, interval: 1m}
+      - {name: statefulsets, group: apps, mode: pull, interval: 1m}
+      - {name: replicasets, group: apps, mode: pull, interval: 2m}
+      - {name: cronjobs, group: batch, mode: pull, interval: 1m}
+      - {name: horizontalpodautoscalers, group: autoscaling, mode: pull, interval: 1m}
+      - {name: services, mode: pull, interval: 2m}
+      - {name: endpointslices, group: discovery.k8s.io, mode: pull, interval: 1m}
+      - {name: ingresses, group: networking.k8s.io, mode: pull, interval: 2m}
+      - {name: networkpolicies, group: networking.k8s.io, mode: pull, interval: 2m}
+      # ConfigMaps without their values (transform/objects keeps the key names). Secrets are never pulled.
+      - {name: configmaps, mode: pull, interval: 2m}
+      - {name: serviceaccounts, mode: pull, interval: 2m}
+      - {name: persistentvolumeclaims, mode: pull, interval: 2m}
+      - {name: persistentvolumes, mode: pull, interval: 2m}
+      - {name: storageclasses, group: storage.k8s.io, mode: pull, interval: 2m}
+      - {name: namespaces, mode: pull, interval: 2m}
+      - {name: resourcequotas, mode: pull, interval: 2m}
+      - {name: poddisruptionbudgets, group: policy, mode: pull, interval: 2m}
+      - {name: helmreleases, group: helm.toolkit.fluxcd.io, mode: pull, interval: 1m}
+      - {name: helmrepositories, group: source.toolkit.fluxcd.io, mode: pull, interval: 1m}
+      - {name: helmcharts, group: source.toolkit.fluxcd.io, mode: pull, interval: 1m}
+      - {name: gitrepositories, group: source.toolkit.fluxcd.io, mode: pull, interval: 1m}
+      - {name: ocirepositories, group: source.toolkit.fluxcd.io, mode: pull, interval: 1m}
+      - {name: buckets, group: source.toolkit.fluxcd.io, mode: pull, interval: 1m}
+      - {name: externalartifacts, group: source.toolkit.fluxcd.io, mode: pull, interval: 1m}
+
+    # Dropped: the chart's default OTLP, Jaeger, Zipkin and self-scrape receivers.
+    otlp: null
+    jaeger: null
+    zipkin: null
+    prometheus: null
+
+  processors:
+    # k8s.cluster.name is set per cluster in <cluster>/values.yaml (shared with the agent).
+    resource/cluster:
+      attributes: []
+    # apiserver_request_total has a series per resource/scope/...: sum them to one per verb and code
+    # (not labeldrop in the scrape, which would make series collide and drop samples), and drop the
+    # scrape's own up/scrape_* series.
+    transform/apiserver:
+      error_mode: ignore
+      metric_statements:
+      - context: metric
+        statements:
+        - aggregate_on_attributes("sum", ["verb", "code"]) where metric.name == "apiserver_request_total"
+    filter/scrape:
+      error_mode: ignore
+      metrics:
+        metric:
+        - metric.name == "up" or IsMatch(metric.name, "^scrape_")
+    # k8sobjects records arrive as one serialized object with no timestamp: stamp the time they were
+    # seen, and drop managedFields (and a node's image list), which nothing reads. For events, lift the
+    # fields the Events page shows into attributes (k8s.event.*).
+    transform/objects:
+      error_mode: ignore
+      log_statements:
+      - context: log
+        statements:
+        - set(log.time, log.observed_time)
+        - delete_key(log.body["metadata"], "managedFields") where log.attributes["k8s.resource.name"] != "events"
+        - delete_key(log.body["status"], "images") where log.attributes["k8s.resource.name"] == "nodes"
+        # Pods are pulled every minute: drop the bulky parts the pages do not read.
+        - delete_key(log.body["metadata"], "annotations") where log.attributes["k8s.resource.name"] == "pods"
+        - delete_key(log.body["spec"], "volumes") where log.attributes["k8s.resource.name"] == "pods"
+        - delete_key(log.body["spec"], "tolerations") where log.attributes["k8s.resource.name"] == "pods"
+        - delete_key(log.body["spec"], "affinity") where log.attributes["k8s.resource.name"] == "pods"
+        - delete_key(log.body["spec"]["template"], "spec") where log.attributes["k8s.resource.name"] == "daemonsets" or log.attributes["k8s.resource.name"] == "jobs"
+        # ConfigMaps: the key names only, never the values (they can hold credentials too).
+        - set(log.attributes["k8s.configmap.keys"], Keys(log.body["data"])) where log.attributes["k8s.resource.name"] == "configmaps" and log.body["data"] != nil
+        - set(log.attributes["k8s.configmap.binary_keys"], Keys(log.body["binaryData"])) where log.attributes["k8s.resource.name"] == "configmaps" and log.body["binaryData"] != nil
+        - delete_key(log.body, "data") where log.attributes["k8s.resource.name"] == "configmaps"
+        - delete_key(log.body, "binaryData") where log.attributes["k8s.resource.name"] == "configmaps"
+        # ReplicaSets: their pod template is their Deployment's.
+        - delete_key(log.body["spec"]["template"], "spec") where log.attributes["k8s.resource.name"] == "replicasets"
+        # Searchable node name and cordon state (the KubeNodeCordoned alert monitor filters on them).
+        - set(log.attributes["k8s.node.name"], log.body["metadata"]["name"]) where log.attributes["k8s.resource.name"] == "nodes"
+        - set(log.attributes["k8s.node.unschedulable"], false) where log.attributes["k8s.resource.name"] == "nodes"
+        - set(log.attributes["k8s.node.unschedulable"], true) where log.attributes["k8s.resource.name"] == "nodes" and log.body["spec"]["unschedulable"] == true
+      - context: log
+        conditions:
+        - log.attributes["k8s.resource.name"] == "events"
+        statements:
+        - delete_key(log.body["object"]["metadata"], "managedFields")
+        - set(log.attributes["k8s.event.action"], log.body["type"])
+        - set(log.attributes["k8s.event.type"], log.body["object"]["type"])
+        - set(log.attributes["k8s.event.reason"], log.body["object"]["reason"])
+        - set(log.attributes["k8s.event.note"], log.body["object"]["note"])
+        - set(log.attributes["k8s.event.count"], log.body["object"]["deprecatedCount"])
+        - set(log.attributes["k8s.event.object.kind"], log.body["object"]["regarding"]["kind"])
+        - set(log.attributes["k8s.event.object.name"], log.body["object"]["regarding"]["name"])
+        - set(log.attributes["k8s.event.object.namespace"], log.body["object"]["regarding"]["namespace"])
+        - set(log.severity_text, "Warning") where log.body["object"]["type"] == "Warning"
+        - set(log.severity_text, "Normal") where log.body["object"]["type"] == "Normal"
+
+  exporters:
+    # Same gateway and dial settings as the agent (see agent/values.yaml).
+    otlp/gateway:
+      endpoint: ocm-hub-control-plane:30317
+      tls:
+        insecure: true
+      balancer_name: pick_first
+
+  service:
+    # The collector's own metrics (otelcol_*: accepted, refused, sent, failed, queue size, ...): still
+    # served on :8888, and also pushed every 30s through the normal pipeline, so the CaaS Monitoring
+    # app's OpenTelemetry page can show each collector's health. service.name tells the collectors
+    # apart; the cluster name is set per cluster (<cluster>/values.yaml).
+    telemetry:
+      metrics:
+        readers:
+        - pull:
+            exporter:
+              prometheus:
+                host: ${env:MY_POD_IP}
+                port: 8888
+        - periodic:
+            interval: 30000
+            exporter:
+              otlp:
+                protocol: grpc
+                endpoint: http://ocm-hub-control-plane:30317
+                insecure: true
+      resource:
+        service.name: otel-cluster
+    pipelines:
+      metrics:
+        receivers: [k8s_cluster, prometheus/apiserver]
+        processors: [memory_limiter, filter/scrape, transform/apiserver, resource/cluster, batch]
+        exporters: [otlp/gateway]
+      logs:
+        # k8sobjects/local: the objects only some clusters have, set per cluster (<cluster>/values.yaml):
+        # the policy engine's (Kyverno on the hub, OPA Gatekeeper on the members) and OCM's hub objects.
+        receivers: [k8sobjects, k8sobjects/local]
+        processors: [memory_limiter, transform/objects, resource/cluster, batch]
+        exporters: [otlp/gateway]
+      traces: null

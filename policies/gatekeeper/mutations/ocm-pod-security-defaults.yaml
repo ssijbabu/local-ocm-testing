@@ -1,0 +1,125 @@
+# Gatekeeper version of policies/kyverno/ocm/ocm-pod-security-defaults.yaml (a Kyverno MutatingPolicy):
+# secure defaults for new pods in the OCM namespaces, so the pods OCM's operators generate pass the
+# pod-security constraints they otherwise fail (the operators would revert edits to their Deployments,
+# so pods are changed at creation instead):
+#   - automountServiceAccountToken: false. The pods keep their API token: the ServiceAccount admission
+#     plugin injects the projected kube-api-access-* volume before admission webhooks run.
+#   - seccompProfile RuntimeDefault, when the pod sets none.
+#   - the label app.kubernetes.io/name. Kyverno copied it from the pod's app label; Gatekeeper assigns
+#     fixed values only (or the object's own name/namespace), so there is one AssignMetadata per OCM
+#     component, matched by its app label.
+apiVersion: mutations.gatekeeper.sh/v1
+kind: Assign
+metadata:
+  name: ocm-disable-automount-service-account-token
+spec:
+  applyTo:
+  - groups: [""]
+    kinds: [Pod]
+    versions: [v1]
+  match:
+    scope: Namespaced
+    kinds:
+    - apiGroups: ["*"]
+      kinds: [Pod]
+    namespaces:
+    - open-cluster-management
+    - open-cluster-management-agent
+    - open-cluster-management-agent-addon
+  location: spec.automountServiceAccountToken
+  parameters:
+    assign:
+      value: false
+---
+apiVersion: mutations.gatekeeper.sh/v1
+kind: Assign
+metadata:
+  name: ocm-default-seccomp-runtime-default
+spec:
+  applyTo:
+  - groups: [""]
+    kinds: [Pod]
+    versions: [v1]
+  match:
+    scope: Namespaced
+    kinds:
+    - apiGroups: ["*"]
+      kinds: [Pod]
+    namespaces:
+    - open-cluster-management
+    - open-cluster-management-agent
+    - open-cluster-management-agent-addon
+  location: spec.securityContext.seccompProfile.type
+  parameters:
+    # Only when the pod sets no seccomp profile of its own.
+    pathTests:
+    - subPath: spec.securityContext.seccompProfile
+      condition: MustNotExist
+    assign:
+      value: RuntimeDefault
+---
+# app.kubernetes.io/name for the pods labelled app: klusterlet (only added when missing).
+apiVersion: mutations.gatekeeper.sh/v1
+kind: AssignMetadata
+metadata:
+  name: ocm-name-label-klusterlet
+spec:
+  match:
+    scope: Namespaced
+    kinds:
+    - apiGroups: ["*"]
+      kinds: [Pod]
+    namespaces:
+    - open-cluster-management
+    - open-cluster-management-agent
+    labelSelector:
+      matchLabels:
+        app: klusterlet
+  location: metadata.labels."app.kubernetes.io/name"
+  parameters:
+    assign:
+      value: klusterlet
+---
+# app.kubernetes.io/name for the pods labelled app: klusterlet-registration-agent (only added when missing).
+apiVersion: mutations.gatekeeper.sh/v1
+kind: AssignMetadata
+metadata:
+  name: ocm-name-label-klusterlet-registration-agent
+spec:
+  match:
+    scope: Namespaced
+    kinds:
+    - apiGroups: ["*"]
+      kinds: [Pod]
+    namespaces:
+    - open-cluster-management
+    - open-cluster-management-agent
+    labelSelector:
+      matchLabels:
+        app: klusterlet-registration-agent
+  location: metadata.labels."app.kubernetes.io/name"
+  parameters:
+    assign:
+      value: klusterlet-registration-agent
+---
+# app.kubernetes.io/name for the pods labelled app: klusterlet-manifestwork-agent (only added when missing).
+apiVersion: mutations.gatekeeper.sh/v1
+kind: AssignMetadata
+metadata:
+  name: ocm-name-label-klusterlet-manifestwork-agent
+spec:
+  match:
+    scope: Namespaced
+    kinds:
+    - apiGroups: ["*"]
+      kinds: [Pod]
+    namespaces:
+    - open-cluster-management
+    - open-cluster-management-agent
+    labelSelector:
+      matchLabels:
+        app: klusterlet-manifestwork-agent
+  location: metadata.labels."app.kubernetes.io/name"
+  parameters:
+    assign:
+      value: klusterlet-manifestwork-agent

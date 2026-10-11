@@ -1,0 +1,27 @@
+# Kubernetes cluster pods and containers should follow SELinux security standards
+apiVersion: constraints.gatekeeper.sh/v1beta1
+kind: K8sRestrictSelinux
+metadata:
+  name: restrict-selinux
+spec:
+  # dryrun: violations are recorded (audit, in this constraint's status); nothing is blocked. Set
+  # deny to enforce, or warn to also warn at admission.
+  enforcementAction: dryrun
+  match:
+    kinds:
+    - apiGroups: [""]
+      kinds: [Pod]
+    - apiGroups: [apps]
+      kinds: [Deployment, DaemonSet, StatefulSet]
+    - apiGroups: [batch]
+      kinds: [Job, CronJob]
+    # excludedNamespaces: pods in these namespaces are not checked.
+    excludedNamespaces:
+    - kube-system
+    - gatekeeper-system
+  parameters:
+    # allowedSELinuxTypes: the SELinux types pods and containers may set.
+    allowedSELinuxTypes:
+    - container_t
+    - container_init_t
+    - container_kvm_t

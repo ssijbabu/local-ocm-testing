@@ -1,0 +1,17 @@
+# Traefik ingress controller on the hub. Applied with
+#   kubectl --context kind-ocm-hub apply -k flux/traefik
+# then scripts/hub-ingress-proxy.sh publishes it on http://localhost:8080.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+namespace: flux-system
+resources:
+- helmrepository.yaml
+- helmrelease.yaml
+configMapGenerator:
+- name: traefik-values
+  files:
+  - values.yaml
+generatorOptions:
+  disableNameSuffixHash: true
+  labels:
+    reconcile.fluxcd.io/watch: Enabled

@@ -1,0 +1,42 @@
+apiVersion: helm.toolkit.fluxcd.io/v2
+kind: HelmRelease
+metadata:
+  name: opensearch-dashboards
+spec:
+  interval: 5m
+  # First start installs nothing, but OpenSearch Dashboards takes a while to become ready.
+  timeout: 10m
+  releaseName: opensearch-dashboards
+  targetNamespace: observability
+  storageNamespace: observability
+  chart:
+    spec:
+      chart: opensearch-dashboards
+      version: 3.8.0
+      sourceRef:
+        # Defined in flux/opensearch (the same chart repository).
+        kind: HelmRepository
+        name: opensearch
+  install:
+    createNamespace: true
+    remediation:
+      retries: 3
+  upgrade:
+    remediation:
+      retries: 3
+  valuesFrom:
+  - kind: ConfigMap
+    name: opensearch-dashboards-values
+    valuesKey: values.yaml
+  # What the chart's values cannot set: no API token in the pod (values.yaml sets it on the
+  # ServiceAccount).
+  postRenderers:
+  - kustomize:
+      patches:
+      - target:
+          kind: Deployment
+          name: opensearch-dashboards
+        patch: |
+          - op: add
+            path: /spec/template/spec/automountServiceAccountToken
+            value: false

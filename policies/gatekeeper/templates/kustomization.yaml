@@ -1,0 +1,20 @@
+# Gatekeeper ConstraintTemplates (Rego) for the member clusters (scripts/install-gatekeeper.sh applies
+# these first: each creates the CRD its constraint in ../constraints needs).
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+resources:
+- disallow-automount-service-account-token.yaml
+- disallow-host-namespaces.yaml
+- disallow-privilege-escalation.yaml
+- disallow-privileged-containers.yaml
+- require-pod-labels.yaml
+- require-read-only-root-filesystem.yaml
+- restrict-host-network-ports.yaml
+- restrict-host-paths.yaml
+- restrict-seccomp.yaml
+- restrict-selinux.yaml
+- restrict-user-group-ids.yaml
+- restrict-volume-types.yaml
+# OCM namespaced examples.
+- ocm-allowed-images.yaml
+- ocm-require-memory-limits.yaml

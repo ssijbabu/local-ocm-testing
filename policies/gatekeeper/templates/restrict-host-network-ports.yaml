@@ -1,0 +1,97 @@
+# Kubernetes cluster pods should only use approved host network and port range — the Gatekeeper (Rego) version of policies/kyverno/pod-security/restrict-host-network-ports.yaml.
+apiVersion: templates.gatekeeper.sh/v1
+kind: ConstraintTemplate
+metadata:
+  name: k8srestricthostnetworkports
+  annotations:
+    metadata.gatekeeper.sh/title: "Kubernetes cluster pods should only use approved host network and port range"
+    description: "Pods must not use the node's network, and host ports must be in the approved range (none by default)."
+spec:
+  crd:
+    spec:
+      names:
+        kind: K8sRestrictHostNetworkPorts
+      validation:
+        openAPIV3Schema:
+          type: object
+          properties:
+            allowHostNetwork:
+              description: Whether pods may use hostNetwork.
+              type: boolean
+            minPort:
+              description: Lowest allowed host port.
+              type: integer
+            maxPort:
+              description: Highest allowed host port (0 with minPort 0 allows none).
+              type: integer
+  targets:
+  - target: admission.k8s.gatekeeper.sh
+    libs:
+    - |
+      package lib.pods
+
+      # The pod spec: a Pod's own, or the pod template of a Deployment, DaemonSet, StatefulSet, Job or
+      # CronJob — so workloads are checked before they create pods.
+      workload_kinds := {"Deployment", "DaemonSet", "StatefulSet", "Job"}
+
+      spec(obj) = s {
+        obj.kind == "Pod"
+        s := obj.spec
+      }
+
+      spec(obj) = s {
+        workload_kinds[obj.kind]
+        s := obj.spec.template.spec
+      }
+
+      spec(obj) = s {
+        obj.kind == "CronJob"
+        s := obj.spec.jobTemplate.spec.template.spec
+      }
+
+      # The pod's labels (a workload's pod template labels).
+      labels(obj) = l {
+        obj.kind == "Pod"
+        l := object.get(obj.metadata, "labels", {})
+      }
+
+      labels(obj) = l {
+        workload_kinds[obj.kind]
+        l := object.get(object.get(obj.spec.template, "metadata", {}), "labels", {})
+      }
+
+      labels(obj) = l {
+        obj.kind == "CronJob"
+        l := object.get(object.get(obj.spec.jobTemplate.spec.template, "metadata", {}), "labels", {})
+      }
+
+      # Every container of the pod: regular, init and ephemeral.
+      containers(s) = c {
+        c := array.concat(array.concat(object.get(s, "containers", []), object.get(s, "initContainers", [])), object.get(s, "ephemeralContainers", []))
+      }
+
+    rego: |
+      package k8srestricthostnetworkports
+
+      import data.lib.pods
+
+      violation[{"msg": msg}] {
+        s := pods.spec(input.review.object)
+        s.hostNetwork == true
+        not input.parameters.allowHostNetwork == true
+        msg := "Pods must not use hostNetwork (allowHostNetwork in the constraint)."
+      }
+
+      violation[{"msg": msg}] {
+        c := pods.containers(pods.spec(input.review.object))[_]
+        p := c.ports[_]
+        port := object.get(p, "hostPort", 0)
+        port != 0
+        not in_range(port)
+        msg := sprintf("Container %v uses host port %v, outside the approved range %v-%v (minPort-maxPort in the constraint).", [c.name, port, input.parameters.minPort, input.parameters.maxPort])
+      }
+
+      in_range(port) {
+        port >= input.parameters.minPort
+        port <= input.parameters.maxPort
+      }

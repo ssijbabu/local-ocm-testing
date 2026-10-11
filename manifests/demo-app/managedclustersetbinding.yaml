@@ -1,0 +1,9 @@
+# A Placement can only select clusters from sets bound to its namespace. "default" is created by the
+# DefaultClusterSet feature gate and holds every cluster not assigned to another set.
+apiVersion: cluster.open-cluster-management.io/v1beta2
+kind: ManagedClusterSetBinding
+metadata:
+  name: default
+  namespace: demo-apps
+spec:
+  clusterSet: default

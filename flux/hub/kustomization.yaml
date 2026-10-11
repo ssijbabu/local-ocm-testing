@@ -1,0 +1,17 @@
+# Applied to the hub with `kubectl apply -k flux/hub` (scripts/03-install-hub.sh).
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+namespace: flux-system
+resources:
+- helmrepository.yaml
+- gitrepository.yaml
+- helmrelease.yaml
+configMapGenerator:
+- name: cluster-manager-values
+  files:
+  - values.yaml
+generatorOptions:
+  disableNameSuffixHash: true
+  labels:
+    # Flux re-reconciles the HelmRelease when this ConfigMap changes.
+    reconcile.fluxcd.io/watch: Enabled

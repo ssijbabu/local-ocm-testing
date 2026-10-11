@@ -1,0 +1,44 @@
+# Values specific to ocm-member2, for both its collectors (agent and cluster): the cluster name and
+# environment stamped on everything they send to the gateway. The CaaS Monitoring app shows the
+# environment per cluster (and for its nodes and pods).
+config:
+  processors:
+    resource/cluster:
+      attributes:
+      - key: k8s.cluster.name
+        value: ocm-member2
+        action: upsert
+      - key: deployment.environment.name
+        value: Production
+        action: upsert
+  # The collectors' own metrics (agent/ and cluster/values.yaml) carry the same cluster name.
+  service:
+    telemetry:
+      resource:
+        k8s.cluster.name: ocm-member2
+        deployment.environment.name: Development
+  # The cluster collector's policy objects (cluster/values.yaml pulls them with k8sobjects/local):
+  # OPA Gatekeeper on the members (flux/gatekeeper, policies/gatekeeper). The agent shares this file
+  # and ignores the receiver.
+  receivers:
+    k8sobjects/local:
+      objects:
+        # Templates, and one constraint kind per template (with their audit violations in status).
+        - {name: constrainttemplates, group: templates.gatekeeper.sh, mode: pull, interval: 1m}
+        - {name: k8sdisallowautomounttoken, group: constraints.gatekeeper.sh, mode: pull, interval: 1m}
+        - {name: k8sdisallowhostnamespaces, group: constraints.gatekeeper.sh, mode: pull, interval: 1m}
+        - {name: k8sdisallowprivilegeescalation, group: constraints.gatekeeper.sh, mode: pull, interval: 1m}
+        - {name: k8sdisallowprivilegedcontainers, group: constraints.gatekeeper.sh, mode: pull, interval: 1m}
+        - {name: k8srequirepodlabels, group: constraints.gatekeeper.sh, mode: pull, interval: 1m}
+        - {name: k8srequirereadonlyrootfilesystem, group: constraints.gatekeeper.sh, mode: pull, interval: 1m}
+        - {name: k8srestricthostnetworkports, group: constraints.gatekeeper.sh, mode: pull, interval: 1m}
+        - {name: k8srestricthostpaths, group: constraints.gatekeeper.sh, mode: pull, interval: 1m}
+        - {name: k8srestrictseccomp, group: constraints.gatekeeper.sh, mode: pull, interval: 1m}
+        - {name: k8srestrictselinux, group: constraints.gatekeeper.sh, mode: pull, interval: 1m}
+        - {name: k8srestrictusergroupids, group: constraints.gatekeeper.sh, mode: pull, interval: 1m}
+        - {name: k8srestrictvolumetypes, group: constraints.gatekeeper.sh, mode: pull, interval: 1m}
+        - {name: k8sallowedimageprefixes, group: constraints.gatekeeper.sh, mode: pull, interval: 1m}
+        - {name: k8srequirememorylimits, group: constraints.gatekeeper.sh, mode: pull, interval: 1m}
+        # Mutators.
+        - {name: assign, group: mutations.gatekeeper.sh, mode: pull, interval: 1m}
+        - {name: assignmetadata, group: mutations.gatekeeper.sh, mode: pull, interval: 1m}

@@ -1,0 +1,9 @@
+# No numberOfClusters and no predicates: every cluster in the "default" set.
+apiVersion: cluster.open-cluster-management.io/v1beta1
+kind: Placement
+metadata:
+  name: all-members
+  namespace: demo-apps
+spec:
+  clusterSets:
+  - default

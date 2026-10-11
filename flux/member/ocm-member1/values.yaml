@@ -1,0 +1,3 @@
+# klusterlet chart values specific to ocm-member1: the ManagedCluster name it registers as on the hub.
+klusterlet:
+  clusterName: ocm-member1

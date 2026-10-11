@@ -1,0 +1,82 @@
+# Kubernetes cluster pods should only use allowed volume types — the Gatekeeper (Rego) version of policies/kyverno/pod-security/restrict-volume-types.yaml.
+apiVersion: templates.gatekeeper.sh/v1
+kind: ConstraintTemplate
+metadata:
+  name: k8srestrictvolumetypes
+  annotations:
+    metadata.gatekeeper.sh/title: "Kubernetes cluster pods should only use allowed volume types"
+    description: "Pods may only use the allowed volume types (configMap, emptyDir, projected, downwardAPI, persistentVolumeClaim, secret, csi, ephemeral by default)."
+spec:
+  crd:
+    spec:
+      names:
+        kind: K8sRestrictVolumeTypes
+      validation:
+        openAPIV3Schema:
+          type: object
+          properties:
+            allowedVolumeTypes:
+              description: Volume types pods may use.
+              type: array
+              items:
+                type: string
+  targets:
+  - target: admission.k8s.gatekeeper.sh
+    libs:
+    - |
+      package lib.pods
+
+      # The pod spec: a Pod's own, or the pod template of a Deployment, DaemonSet, StatefulSet, Job or
+      # CronJob — so workloads are checked before they create pods.
+      workload_kinds := {"Deployment", "DaemonSet", "StatefulSet", "Job"}
+
+      spec(obj) = s {
+        obj.kind == "Pod"
+        s := obj.spec
+      }
+
+      spec(obj) = s {
+        workload_kinds[obj.kind]
+        s := obj.spec.template.spec
+      }
+
+      spec(obj) = s {
+        obj.kind == "CronJob"
+        s := obj.spec.jobTemplate.spec.template.spec
+      }
+
+      # The pod's labels (a workload's pod template labels).
+      labels(obj) = l {
+        obj.kind == "Pod"
+        l := object.get(obj.metadata, "labels", {})
+      }
+
+      labels(obj) = l {
+        workload_kinds[obj.kind]
+        l := object.get(object.get(obj.spec.template, "metadata", {}), "labels", {})
+      }
+
+      labels(obj) = l {
+        obj.kind == "CronJob"
+        l := object.get(object.get(obj.spec.jobTemplate.spec.template, "metadata", {}), "labels", {})
+      }
+
+      # Every container of the pod: regular, init and ephemeral.
+      containers(s) = c {
+        c := array.concat(array.concat(object.get(s, "containers", []), object.get(s, "initContainers", [])), object.get(s, "ephemeralContainers", []))
+      }
+
+    rego: |
+      package k8srestrictvolumetypes
+
+      import data.lib.pods
+
+      violation[{"msg": msg}] {
+        v := pods.spec(input.review.object).volumes[_]
+        allowed := {t | t := input.parameters.allowedVolumeTypes[_]}
+        some kind
+        v[kind]
+        kind != "name"
+        not allowed[kind]
+        msg := sprintf("Volume %v is of type %v, not an allowed volume type (allowedVolumeTypes in the constraint).", [v.name, kind])
+      }

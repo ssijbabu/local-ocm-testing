@@ -1,0 +1,7 @@
+apiVersion: source.toolkit.fluxcd.io/v1
+kind: HelmRepository
+metadata:
+  name: gatekeeper
+spec:
+  interval: 1h
+  url: https://open-policy-agent.github.io/gatekeeper/charts

@@ -1,0 +1,17 @@
+# OpenSearch Dashboards on the hub, with the CaaS Monitoring Dashboard app. Needs flux/opensearch
+# (OpenSearch and the HelmRepository) and the image from scripts/build-opensearch-dashboards-image.sh.
+# Applied with
+#   kubectl --context kind-ocm-hub apply -k flux/opensearch-dashboards
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+namespace: flux-system
+resources:
+- helmrelease.yaml
+configMapGenerator:
+- name: opensearch-dashboards-values
+  files:
+  - values.yaml
+generatorOptions:
+  disableNameSuffixHash: true
+  labels:
+    reconcile.fluxcd.io/watch: Enabled

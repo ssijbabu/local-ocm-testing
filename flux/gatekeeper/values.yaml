@@ -1,0 +1,33 @@
+# gatekeeper chart values: OPA Gatekeeper on the member clusters (the hub runs Kyverno, flux/kyverno),
+# sized for kind nodes sharing one Docker VM. The policies are in policies/gatekeeper (applied by
+# scripts/install-gatekeeper.sh once Gatekeeper runs).
+
+# One webhook replica (the chart defaults to 3) and one audit pod.
+replicas: 1
+
+# Audit every minute (the default) and keep up to 100 violations per constraint in its status
+# (the chart's default is 20), so `kubectl get <constraint> -o yaml` lists them all here.
+auditInterval: 60
+constraintViolationsLimit: 100
+
+# Never block the API server when Gatekeeper is down or slow (the chart's default, kept explicit).
+validatingWebhookFailurePolicy: Ignore
+mutatingWebhookFailurePolicy: Ignore
+
+# Mutation on (policies/gatekeeper/mutations: the OCM pod defaults, and the demo app's own).
+disableMutation: false
+
+controllerManager:
+  resources:
+    requests:
+      cpu: 50m
+      memory: 128Mi
+    limits:
+      memory: 512Mi
+audit:
+  resources:
+    requests:
+      cpu: 50m
+      memory: 128Mi
+    limits:
+      memory: 512Mi

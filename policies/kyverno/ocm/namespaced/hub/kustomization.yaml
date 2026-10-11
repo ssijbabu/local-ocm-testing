@@ -1,0 +1,9 @@
+# Namespaced Kyverno policy examples for OCM on the hub (scripts/install-kyverno.sh). Each lives in,
+# and only checks, its own namespace.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+resources:
+- ocm-allowed-images.yaml
+- manifestwork-require-executor.yaml
+- manifestwork-disallow-cluster-admin.yaml
+- kyverno-read-manifestworks.yaml

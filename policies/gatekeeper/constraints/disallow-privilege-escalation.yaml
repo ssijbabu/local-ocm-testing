@@ -1,0 +1,21 @@
+# Kubernetes clusters should not allow container privilege escalation
+apiVersion: constraints.gatekeeper.sh/v1beta1
+kind: K8sDisallowPrivilegeEscalation
+metadata:
+  name: disallow-privilege-escalation
+spec:
+  # dryrun: violations are recorded (audit, in this constraint's status); nothing is blocked. Set
+  # deny to enforce, or warn to also warn at admission.
+  enforcementAction: dryrun
+  match:
+    kinds:
+    - apiGroups: [""]
+      kinds: [Pod]
+    - apiGroups: [apps]
+      kinds: [Deployment, DaemonSet, StatefulSet]
+    - apiGroups: [batch]
+      kinds: [Job, CronJob]
+    # excludedNamespaces: pods in these namespaces are not checked.
+    excludedNamespaces:
+    - kube-system
+    - gatekeeper-system

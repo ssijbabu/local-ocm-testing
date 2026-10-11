@@ -1,0 +1,135 @@
+# Kubernetes cluster pods and containers should only run with approved user and group IDs — the Gatekeeper (Rego) version of policies/kyverno/pod-security/restrict-user-group-ids.yaml.
+apiVersion: templates.gatekeeper.sh/v1
+kind: ConstraintTemplate
+metadata:
+  name: k8srestrictusergroupids
+  annotations:
+    metadata.gatekeeper.sh/title: "Kubernetes cluster pods and containers should only run with approved user and group IDs"
+    description: "Containers must run as non-root; group IDs (runAsGroup, fsGroup, supplementalGroups) must be in the approved range."
+spec:
+  crd:
+    spec:
+      names:
+        kind: K8sRestrictUserGroupIds
+      validation:
+        openAPIV3Schema:
+          type: object
+          properties:
+            minId:
+              description: Lowest allowed group ID.
+              type: integer
+            maxId:
+              description: Highest allowed group ID.
+              type: integer
+  targets:
+  - target: admission.k8s.gatekeeper.sh
+    libs:
+    - |
+      package lib.pods
+
+      # The pod spec: a Pod's own, or the pod template of a Deployment, DaemonSet, StatefulSet, Job or
+      # CronJob — so workloads are checked before they create pods.
+      workload_kinds := {"Deployment", "DaemonSet", "StatefulSet", "Job"}
+
+      spec(obj) = s {
+        obj.kind == "Pod"
+        s := obj.spec
+      }
+
+      spec(obj) = s {
+        workload_kinds[obj.kind]
+        s := obj.spec.template.spec
+      }
+
+      spec(obj) = s {
+        obj.kind == "CronJob"
+        s := obj.spec.jobTemplate.spec.template.spec
+      }
+
+      # The pod's labels (a workload's pod template labels).
+      labels(obj) = l {
+        obj.kind == "Pod"
+        l := object.get(obj.metadata, "labels", {})
+      }
+
+      labels(obj) = l {
+        workload_kinds[obj.kind]
+        l := object.get(object.get(obj.spec.template, "metadata", {}), "labels", {})
+      }
+
+      labels(obj) = l {
+        obj.kind == "CronJob"
+        l := object.get(object.get(obj.spec.jobTemplate.spec.template, "metadata", {}), "labels", {})
+      }
+
+      # Every container of the pod: regular, init and ephemeral.
+      containers(s) = c {
+        c := array.concat(array.concat(object.get(s, "containers", []), object.get(s, "initContainers", [])), object.get(s, "ephemeralContainers", []))
+      }
+
+    rego: |
+      package k8srestrictusergroupids
+
+      import data.lib.pods
+
+      violation[{"msg": msg}] {
+        s := pods.spec(input.review.object)
+        c := pods.containers(s)[_]
+        not non_root(c, s)
+        msg := sprintf("Container %v must run as non-root (runAsNonRoot: true or a non-zero runAsUser, on the container or the pod).", [c.name])
+      }
+
+      violation[{"msg": msg}] {
+        g := pods.spec(input.review.object).securityContext.runAsGroup
+        not in_range(g)
+        msg := sprintf("The pod's runAsGroup %v is outside the approved range (minId-maxId in the constraint).", [g])
+      }
+
+      violation[{"msg": msg}] {
+        c := pods.containers(pods.spec(input.review.object))[_]
+        g := c.securityContext.runAsGroup
+        not in_range(g)
+        msg := sprintf("Container %v's runAsGroup %v is outside the approved range (minId-maxId in the constraint).", [c.name, g])
+      }
+
+      violation[{"msg": msg}] {
+        g := pods.spec(input.review.object).securityContext.fsGroup
+        not in_range(g)
+        msg := sprintf("fsGroup %v is outside the approved range (minId-maxId in the constraint).", [g])
+      }
+
+      violation[{"msg": msg}] {
+        g := pods.spec(input.review.object).securityContext.supplementalGroups[_]
+        not in_range(g)
+        msg := sprintf("Supplemental group %v is outside the approved range (minId-maxId in the constraint).", [g])
+      }
+
+      # runAsNonRoot (the container's, else the pod's), or a non-zero runAsUser (likewise).
+      non_root(c, s) {
+        run_as_non_root(c, s) == true
+      }
+
+      non_root(c, s) {
+        run_as_user(c, s) > 0
+      }
+
+      run_as_non_root(c, s) = v {
+        v := c.securityContext.runAsNonRoot
+      } else = v {
+        v := s.securityContext.runAsNonRoot
+      } else = false {
+        true
+      }
+
+      run_as_user(c, s) = u {
+        u := c.securityContext.runAsUser
+      } else = u {
+        u := s.securityContext.runAsUser
+      } else = 0 {
+        true
+      }
+
+      in_range(id) {
+        id >= input.parameters.minId
+        id <= input.parameters.maxId
+      }

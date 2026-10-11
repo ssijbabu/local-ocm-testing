@@ -1,0 +1,101 @@
+# Kubernetes cluster pod hostPath volumes should only use allowed host paths — the Gatekeeper (Rego) version of policies/kyverno/pod-security/restrict-host-paths.yaml.
+apiVersion: templates.gatekeeper.sh/v1
+kind: ConstraintTemplate
+metadata:
+  name: k8srestricthostpaths
+  annotations:
+    metadata.gatekeeper.sh/title: "Kubernetes cluster pod hostPath volumes should only use allowed host paths"
+    description: "hostPath volumes may only mount the allowed host paths (none by default), read-only where required."
+spec:
+  crd:
+    spec:
+      names:
+        kind: K8sRestrictHostPaths
+      validation:
+        openAPIV3Schema:
+          type: object
+          properties:
+            allowedHostPaths:
+              description: Host path prefixes hostPath volumes may use, and whether they must be mounted read-only.
+              type: array
+              items:
+                type: object
+                properties:
+                  pathPrefix:
+                    type: string
+                  readOnly:
+                    type: boolean
+  targets:
+  - target: admission.k8s.gatekeeper.sh
+    libs:
+    - |
+      package lib.pods
+
+      # The pod spec: a Pod's own, or the pod template of a Deployment, DaemonSet, StatefulSet, Job or
+      # CronJob — so workloads are checked before they create pods.
+      workload_kinds := {"Deployment", "DaemonSet", "StatefulSet", "Job"}
+
+      spec(obj) = s {
+        obj.kind == "Pod"
+        s := obj.spec
+      }
+
+      spec(obj) = s {
+        workload_kinds[obj.kind]
+        s := obj.spec.template.spec
+      }
+
+      spec(obj) = s {
+        obj.kind == "CronJob"
+        s := obj.spec.jobTemplate.spec.template.spec
+      }
+
+      # The pod's labels (a workload's pod template labels).
+      labels(obj) = l {
+        obj.kind == "Pod"
+        l := object.get(obj.metadata, "labels", {})
+      }
+
+      labels(obj) = l {
+        workload_kinds[obj.kind]
+        l := object.get(object.get(obj.spec.template, "metadata", {}), "labels", {})
+      }
+
+      labels(obj) = l {
+        obj.kind == "CronJob"
+        l := object.get(object.get(obj.spec.jobTemplate.spec.template, "metadata", {}), "labels", {})
+      }
+
+      # Every container of the pod: regular, init and ephemeral.
+      containers(s) = c {
+        c := array.concat(array.concat(object.get(s, "containers", []), object.get(s, "initContainers", [])), object.get(s, "ephemeralContainers", []))
+      }
+
+    rego: |
+      package k8srestricthostpaths
+
+      import data.lib.pods
+
+      violation[{"msg": msg}] {
+        s := pods.spec(input.review.object)
+        v := s.volumes[_]
+        v.hostPath
+        not allowed(v, pods.containers(s))
+        msg := sprintf("hostPath volume %v (%v) is not an allowed host path (allowedHostPaths in the constraint), or is not mounted read-only where required.", [v.name, v.hostPath.path])
+      }
+
+      allowed(v, containers) {
+        a := input.parameters.allowedHostPaths[_]
+        startswith(v.hostPath.path, a.pathPrefix)
+        read_only_ok(a, v, containers)
+      }
+
+      read_only_ok(a, v, containers) {
+        not a.readOnly == true
+      }
+
+      read_only_ok(a, v, containers) {
+        a.readOnly == true
+        writable := [m | m := containers[_].volumeMounts[_]; m.name == v.name; not m.readOnly == true]
+        count(writable) == 0
+      }
