@@ -1,0 +1,198 @@
+# Falco watching syscalls on every Linux node: plain Kubernetes objects (no Helm, no falcoctl).
+#
+# Everything comes from the official Falco image: the default rules (/etc/falco/falco_rules.yaml,
+# falco-rules 5.2.0 in falco:0.45.0) and the container plugin (/usr/share/falco/plugins/libcontainer.so,
+# 0.7.4), which the rules require and which adds container and Kubernetes details to alerts. Nothing
+# else is downloaded, built or mounted. To update the rules or the plugin, move to a newer Falco image.
+#
+#   kubectl apply -f falco/falco.yaml
+#   kubectl -n falco logs ds/falco -f        # alerts, as JSON
+#
+# For a cluster with no internet, copy the image into your registry and change `image:` below, e.g. ACR:
+#   az acr import -n <acr> --source docker.io/falcosecurity/falco:0.45.0 --image falco/falco:0.45.0
+#   image: <acr>.azurecr.io/falco/falco:0.45.0
+#
+# Needs Linux nodes whose kernel has BTF (the modern eBPF driver is built into Falco; most kernels since
+# 5.8, including AKS Ubuntu and Azure Linux), and containerd (its CRI socket) for container details.
+# Kernel-level monitoring needs privileges and host access by design (privileged, the host's /proc, /etc
+# and /sys/kernel): exempt the falco namespace from policies that block those.
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: falco
+  labels:
+    # Pod Security Admission: Falco needs the privileged level.
+    pod-security.kubernetes.io/enforce: privileged
+    pod-security.kubernetes.io/warn: privileged
+---
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: falco
+  namespace: falco
+# Container and Kubernetes details come from the container runtime, not the Kubernetes API.
+automountServiceAccountToken: false
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: falco
+  namespace: falco
+data:
+  falco.yaml: |
+    # The modern eBPF driver, built into Falco: no driver to download or build.
+    engine:
+      kind: modern_ebpf
+      modern_ebpf:
+        buf_size_preset: 4
+        cpus_for_each_buffer: 2
+    # The container plugin from the Falco image (/usr/share/falco/plugins): container.*, k8s.pod.* and
+    # k8s.ns.* fields, from containerd's CRI socket.
+    load_plugins: [container]
+    plugins:
+      - name: container
+        library_path: libcontainer.so
+        init_config:
+          label_max_len: 100
+          with_size: false
+          hooks: [create]
+          engines:
+            cri:
+              enabled: true
+              sockets: [/run/containerd/containerd.sock]
+            containerd: {enabled: false}
+            docker: {enabled: false}
+            podman: {enabled: false}
+            bpm: {enabled: false}
+            lxc: {enabled: false}
+            libvirt_lxc: {enabled: false}
+    # The default rules from the Falco image, then your own (the falco-custom-rules ConfigMap).
+    rules_files:
+      - /etc/falco/falco_rules.yaml
+      - /etc/falco/rules.local.d
+    # Add the plugin's fields (container, pod, namespace) to every alert.
+    append_output:
+      - suggested_output: true
+    json_output: true
+    json_include_output_property: true
+    stdout_output:
+      enabled: true
+    log_stderr: true
+    log_syslog: false
+    log_level: info
+    priority: debug
+    # /healthz for the probes.
+    webserver:
+      enabled: true
+      listen_address: 0.0.0.0
+      listen_port: 8765
+      k8s_healthz_endpoint: /healthz
+      prometheus_metrics_enabled: false
+      ssl_enabled: false
+---
+# Your own rules (and overrides of the default ones), loaded after them. Empty by default.
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: falco-custom-rules
+  namespace: falco
+data:
+  custom_rules.yaml: |
+    # - rule: ...
+    []
+---
+apiVersion: apps/v1
+kind: DaemonSet
+metadata:
+  name: falco
+  namespace: falco
+  labels: &labels
+    app.kubernetes.io/name: falco
+    app.kubernetes.io/component: syscall
+spec:
+  selector:
+    matchLabels: *labels
+  updateStrategy:
+    type: RollingUpdate
+  template:
+    metadata:
+      labels: *labels
+    spec:
+      serviceAccountName: falco
+      automountServiceAccountToken: false
+      enableServiceLinks: false
+      # Linux nodes only (the eBPF driver).
+      nodeSelector:
+        kubernetes.io/os: linux
+      # Every Linux node, whatever its taints (system, spot, GPU and control-plane nodes included).
+      tolerations:
+        - operator: Exists
+      # A security agent: among the last pods evicted when a node is short of memory.
+      priorityClassName: system-node-critical
+      containers:
+        - name: falco
+          image: docker.io/falcosecurity/falco:0.45.0
+          imagePullPolicy: IfNotPresent
+          args: [/usr/bin/falco]
+          securityContext:
+            privileged: true
+          env:
+            - name: HOST_ROOT
+              value: /host
+            - name: FALCO_HOSTNAME
+              valueFrom: {fieldRef: {fieldPath: spec.nodeName}}
+            - name: FALCO_K8S_NODE_NAME
+              valueFrom: {fieldRef: {fieldPath: spec.nodeName}}
+          ports:
+            - name: web
+              containerPort: 8765
+          startupProbe:
+            httpGet: {path: /healthz, port: web}
+            initialDelaySeconds: 3
+            periodSeconds: 5
+            timeoutSeconds: 5
+            failureThreshold: 20
+          livenessProbe:
+            httpGet: {path: /healthz, port: web}
+            periodSeconds: 15
+            timeoutSeconds: 5
+            failureThreshold: 3
+          readinessProbe:
+            httpGet: {path: /healthz, port: web}
+            periodSeconds: 15
+            timeoutSeconds: 5
+            failureThreshold: 3
+          resources:
+            requests:
+              cpu: 50m
+              memory: 128Mi
+            limits:
+              cpu: 1000m
+              memory: 512Mi
+          volumeMounts:
+            - name: falco-yaml
+              mountPath: /etc/falco/falco.yaml
+              subPath: falco.yaml
+            - name: custom-rules
+              mountPath: /etc/falco/rules.local.d
+            - name: root-falco
+              mountPath: /root/.falco
+            # The host, for process and container context.
+            - {name: proc, mountPath: /host/proc}
+            - {name: etc, mountPath: /host/etc, readOnly: true}
+            - {name: sys-kernel, mountPath: /sys/kernel, readOnly: true}
+            # containerd's socket, for the container plugin.
+            - {name: containerd, mountPath: /host/run/containerd}
+      volumes:
+        - name: falco-yaml
+          configMap:
+            name: falco
+        - name: custom-rules
+          configMap:
+            name: falco-custom-rules
+        - name: root-falco
+          emptyDir: {}
+        - {name: proc, hostPath: {path: /proc}}
+        - {name: etc, hostPath: {path: /etc}}
+        - {name: sys-kernel, hostPath: {path: /sys/kernel}}
+        - {name: containerd, hostPath: {path: /run/containerd, type: Directory}}
