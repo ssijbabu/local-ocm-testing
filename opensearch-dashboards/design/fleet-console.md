@@ -468,7 +468,7 @@ Gatekeeper kinds (§7.11, §7.12).
  ┌────┬──────────────────────────┬──────────────────────┬─────────────────┬────────────┬────────┐
  │SEV │ PROBLEM                  │ OBJECT               │ WHERE           │ SINCE      │        │
  ├────┼──────────────────────────┼──────────────────────┼─────────────────┼────────────┼────────┤
- │ ●  │ CrashLoopBackOff (173×)  │ falco/falco-k8s…     │ only in member1 │ 3d         │ logs ▸ │
+ │ ●  │ CrashLoopBackOff (173×)  │ shop/worker-7d9…     │ only in member1 │ 3d         │ logs ▸ │
  │ ●  │ Rollout stalled 1/3      │ payments/api         │ only in z2      │ 14m  NEW   │ ▸      │
  │ ▲  │ HPA at max (10/10)       │ web/frontend         │ all 3 zones     │ 2h         │ ▸      │
  │ ▲  │ PVC Pending              │ data/pg-0            │ z1, z3          │ 6m         │ ▸      │

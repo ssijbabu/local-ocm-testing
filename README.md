@@ -38,9 +38,6 @@ flux/opentelemetry/               common/ (HelmRepository), agent/, cluster/, ga
 flux/opensearch/                  hub only: OpenSearch (no UI)
 flux/opensearch-dashboards/       hub only: OpenSearch Dashboards with the CaaS Monitoring app
 flux/traefik/                     hub only: ingress controller (the Dashboards Ingress uses it)
-flux/falco/                       ocm-member1 only: Falco 0.45 (chart falco 9.2.0, no operator) — `falco` (syscalls, DaemonSet,
-                                  modern eBPF) and `falco-k8saudit-aks` (AKS audit logs from Azure Event Hub, plugin-only,
-                                  unprivileged; 0 replicas until the falco-aks-eventhub Secret exists)
 opensearch-dashboards/            OSD image build + the CaaS Monitoring app plugin source
 grafana/, flux/grafana/           no longer deployed: the Grafana version of the app (the port's source)
 manifests/demo-app/               Placement + ManifestWorkReplicaSet demo (nginx on both members)
