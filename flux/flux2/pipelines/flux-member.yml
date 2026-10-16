@@ -1,0 +1,96 @@
+# Installs/upgrades Flux on the member AKS clusters from flux/flux2/member. Application team.
+#
+# Signs in to Azure through service connection sc-aks-member-apps: workload identity federation
+# with SPN sp-flux-deploy-member, no secret. That SPN can only reach the member clusters, never the
+# hub. Created by scripts/aks/setup-flux-identities.sh.
+#
+# One stage per member, so one member failing doesn't hide the others; each deploys into its own
+# environment (aks-<cluster>) for approvals.
+
+trigger:
+  branches:
+    include: [main]
+  paths:
+    include:
+    - flux/flux2/base
+    - flux/flux2/member
+    - flux/flux2/pipelines/flux-member.yml
+
+pr:
+  paths:
+    include:
+    - flux/flux2/base
+    - flux/flux2/member
+
+parameters:
+- name: members
+  type: object
+  default:                           # replace with your member clusters
+  - name: aks-ocm-member1
+    resourceGroup: rg-ocm-member1
+  - name: aks-ocm-member2
+    resourceGroup: rg-ocm-member2
+
+variables:
+  serviceConnection: sc-aks-member-apps
+  overlay: flux/flux2/member
+
+pool:
+  vmImage: ubuntu-latest
+
+stages:
+- stage: Render
+  jobs:
+  - job: render
+    steps:
+    - script: kubectl kustomize "$(overlay)" > flux.yaml
+      displayName: Render the member overlay
+    - publish: flux.yaml
+      artifact: flux-member
+
+- ${{ each member in parameters.members }}:
+  - stage: ${{ replace(member.name, '-', '_') }}
+    displayName: ${{ member.name }}
+    dependsOn: Render
+    jobs:
+    - job: diff
+      steps:
+      - checkout: none
+      - download: current
+        artifact: flux-member
+      - task: KubeloginInstaller@0
+      - task: AzureCLI@2
+        displayName: Diff against ${{ member.name }}
+        inputs:
+          azureSubscription: $(serviceConnection)
+          scriptType: bash
+          scriptLocation: inlineScript
+          inlineScript: |
+            set -euo pipefail
+            az aks get-credentials -g "${{ member.resourceGroup }}" -n "${{ member.name }}" --overwrite-existing
+            kubelogin convert-kubeconfig -l azurecli
+            # Exit 1 = differences; before the first install it fails on the Flux objects (no CRDs).
+            rc=0; kubectl diff --server-side -f "$(Pipeline.Workspace)/flux-member/flux.yaml" || rc=$?
+            [ "$rc" -le 1 ] || echo "##vso[task.logissue type=warning]kubectl diff failed (first install?)"
+    - deployment: flux
+      dependsOn: diff
+      condition: and(succeeded(), ne(variables['Build.Reason'], 'PullRequest'))
+      environment: aks-${{ member.name }}
+      strategy:
+        runOnce:
+          deploy:
+            steps:
+            - task: KubeloginInstaller@0
+            - task: AzureCLI@2
+              displayName: Apply Flux to ${{ member.name }}
+              inputs:
+                azureSubscription: $(serviceConnection)
+                scriptType: bash
+                scriptLocation: inlineScript
+                inlineScript: |
+                  set -euo pipefail
+                  az aks get-credentials -g "${{ member.resourceGroup }}" -n "${{ member.name }}" --overwrite-existing
+                  kubelogin convert-kubeconfig -l azurecli
+                  kubectl apply --server-side --force-conflicts -f "$(Pipeline.Workspace)/flux-member/flux.yaml"
+                  kubectl -n flux-system rollout status deployment --timeout=5m
+                  kubectl -n flux-system wait gitrepository/flux-system --for=condition=Ready --timeout=5m

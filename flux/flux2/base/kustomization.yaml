@@ -1,0 +1,83 @@
+# Flux v2.9.6 for AKS, shared by the hub and member overlays.
+#
+# install.yaml is the upstream release manifest, unmodified:
+#   https://github.com/fluxcd/flux2/releases/download/v2.9.6/install.yaml
+# Every change to it lives below as a patch, so upgrading is: download the new install.yaml over
+# this one, bump the tags in `images`, and check that the patches still apply (kubectl kustomize).
+#
+# Overlay-specific changes (the workload identity client ID, tenant lockdown, the Git sync) are in
+# ../hub and ../member.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+resources:
+- install.yaml
+
+# ── Change 1: images from ACR instead of ghcr.io ────────────────────────────────────────────────
+# The kubelet pulls them with the cluster's kubelet identity (az aks update --attach-acr), so no
+# imagePullSecrets. Copy them in with the az acr import loop in ../README.md. Replace myacr.
+images:
+- name: ghcr.io/fluxcd/source-controller
+  newName: myacr.azurecr.io/fluxcd/source-controller
+  newTag: v1.9.6
+- name: ghcr.io/fluxcd/kustomize-controller
+  newName: myacr.azurecr.io/fluxcd/kustomize-controller
+  newTag: v1.9.6
+- name: ghcr.io/fluxcd/helm-controller
+  newName: myacr.azurecr.io/fluxcd/helm-controller
+  newTag: v1.6.5
+- name: ghcr.io/fluxcd/notification-controller
+  newName: myacr.azurecr.io/fluxcd/notification-controller
+  newTag: v1.9.4
+- name: ghcr.io/fluxcd/image-reflector-controller
+  newName: myacr.azurecr.io/fluxcd/image-reflector-controller
+  newTag: v1.2.5
+- name: ghcr.io/fluxcd/image-automation-controller
+  newName: myacr.azurecr.io/fluxcd/image-automation-controller
+  newTag: v1.2.5
+- name: ghcr.io/fluxcd/source-watcher
+  newName: myacr.azurecr.io/fluxcd/source-watcher
+  newTag: v2.2.4
+
+patches:
+# ── Change 2: run only on the AKS system node pool ──────────────────────────────────────────────
+# AKS labels system-pool nodes kubernetes.azure.com/mode=system. The toleration lets the pods onto a
+# system pool tainted CriticalAddonsOnly=true:NoSchedule (the recommended setup, which keeps user
+# workloads off it); without the taint it is harmless. All seven Deployments.
+- target:
+    kind: Deployment
+    labelSelector: app.kubernetes.io/part-of=flux
+  patch: |
+    apiVersion: apps/v1
+    kind: Deployment
+    metadata:
+      name: all-flux-controllers
+    spec:
+      template:
+        spec:
+          nodeSelector:
+            kubernetes.azure.com/mode: system
+          tolerations:
+          - key: CriticalAddonsOnly
+            operator: Exists
+            effect: NoSchedule
+
+# ── Change 3: Azure workload identity for the controllers that call Azure ───────────────────────
+# The label makes the AKS workload identity webhook inject a federated token and AZURE_* variables.
+#   source-controller           Git from Azure DevOps (provider: azure), Helm/OCI charts from ACR
+#   image-reflector-controller  scans ACR for new tags
+#   image-automation-controller pushes tag updates to Azure DevOps Git
+# Which identity they get is the azure.workload.identity/client-id annotation on their
+# ServiceAccounts, set per overlay (hub and member use different SPNs).
+- target:
+    kind: Deployment
+    name: (source-controller|image-reflector-controller|image-automation-controller)
+  patch: |
+    apiVersion: apps/v1
+    kind: Deployment
+    metadata:
+      name: azure-controllers
+    spec:
+      template:
+        metadata:
+          labels:
+            azure.workload.identity/use: "true"

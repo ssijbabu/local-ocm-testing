@@ -1,0 +1,27 @@
+# Flux on the OCM hub AKS cluster. Owned by the platform team: installed by their Azure DevOps
+# pipeline (../pipelines/flux-hub.yml, service connection sc-aks-hub-platform) and reading Git and
+# ACR as their own Flux SPN (sp-flux-runtime-hub). See ../README.md.
+#
+# The controllers keep the upstream cluster-admin rights: the hub's Flux installs cluster-wide
+# platform components (OCM cluster-manager, add-ons, observability).
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+resources:
+- ../base
+- sync.yaml
+
+patches:
+# ── Change 4 (hub): which Azure identity the Azure-facing controllers use ───────────────────────
+# The client ID (appId) of sp-flux-runtime-hub, printed by scripts/aks/setup-flux-identities.sh.
+# It has federated credentials for these three ServiceAccounts on the hub's OIDC issuer, AcrPull
+# on the ACR and read access to the platform Azure DevOps project.
+- target:
+    kind: ServiceAccount
+    name: (source-controller|image-reflector-controller|image-automation-controller)
+  patch: |
+    apiVersion: v1
+    kind: ServiceAccount
+    metadata:
+      name: azure-controllers
+      annotations:
+        azure.workload.identity/client-id: 00000000-0000-0000-0000-000000000000  # sp-flux-runtime-hub appId

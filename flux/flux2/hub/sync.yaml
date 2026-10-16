@@ -1,0 +1,27 @@
+# What the hub's Flux reconciles: the platform team's Azure DevOps repository. provider: azure
+# authenticates as source-controller's workload identity (sp-flux-runtime-hub), so there is no Git
+# secret. Replace <org>, <platform-project>, <repo> and the path.
+apiVersion: source.toolkit.fluxcd.io/v1
+kind: GitRepository
+metadata:
+  name: flux-system
+  namespace: flux-system
+spec:
+  interval: 5m
+  url: https://dev.azure.com/<org>/<platform-project>/_git/<repo>
+  ref:
+    branch: main
+  provider: azure
+---
+apiVersion: kustomize.toolkit.fluxcd.io/v1
+kind: Kustomization
+metadata:
+  name: flux-system
+  namespace: flux-system
+spec:
+  interval: 10m
+  sourceRef:
+    kind: GitRepository
+    name: flux-system
+  path: ./clusters/hub
+  prune: true
