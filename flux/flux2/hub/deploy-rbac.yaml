@@ -1,0 +1,18 @@
+# Lets the platform pipeline (service connection sc-aks-hub-platform → SPN sp-flux-deploy-hub)
+# install Flux. The hub uses Entra ID with Kubernetes RBAC, not Azure RBAC, so the SPN gets its
+# cluster rights here: AKS maps a service principal to the Kubernetes user named by its object ID.
+#
+# The pipeline can't grant this to itself: apply it once as a cluster admin. After that the
+# pipeline keeps applying it with the rest of the overlay, unchanged.
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRoleBinding
+metadata:
+  name: flux-deploy-hub
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: ClusterRole
+  name: cluster-admin
+subjects:
+- apiGroup: rbac.authorization.k8s.io
+  kind: User
+  name: 5f567dbf-1175-45c9-94c3-d2abeefb77be   # sp-flux-deploy-hub object ID

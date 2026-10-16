@@ -14,28 +14,29 @@ resources:
 
 # ── Change 1: images from ACR instead of ghcr.io ────────────────────────────────────────────────
 # The kubelet pulls them with the cluster's kubelet identity (az aks update --attach-acr), so no
-# imagePullSecrets. Copy them in with the az acr import loop in ../README.md. Replace myacr.
+# imagePullSecrets. Copy them in with the az acr import loop in ../README.md. The ACR is
+# ocmazureauth1a3a21 (resource group ocm-azure-auth-test-rg).
 images:
 - name: ghcr.io/fluxcd/source-controller
-  newName: myacr.azurecr.io/fluxcd/source-controller
+  newName: ocmazureauth1a3a21.azurecr.io/fluxcd/source-controller
   newTag: v1.9.6
 - name: ghcr.io/fluxcd/kustomize-controller
-  newName: myacr.azurecr.io/fluxcd/kustomize-controller
+  newName: ocmazureauth1a3a21.azurecr.io/fluxcd/kustomize-controller
   newTag: v1.9.6
 - name: ghcr.io/fluxcd/helm-controller
-  newName: myacr.azurecr.io/fluxcd/helm-controller
+  newName: ocmazureauth1a3a21.azurecr.io/fluxcd/helm-controller
   newTag: v1.6.5
 - name: ghcr.io/fluxcd/notification-controller
-  newName: myacr.azurecr.io/fluxcd/notification-controller
+  newName: ocmazureauth1a3a21.azurecr.io/fluxcd/notification-controller
   newTag: v1.9.4
 - name: ghcr.io/fluxcd/image-reflector-controller
-  newName: myacr.azurecr.io/fluxcd/image-reflector-controller
+  newName: ocmazureauth1a3a21.azurecr.io/fluxcd/image-reflector-controller
   newTag: v1.2.5
 - name: ghcr.io/fluxcd/image-automation-controller
-  newName: myacr.azurecr.io/fluxcd/image-automation-controller
+  newName: ocmazureauth1a3a21.azurecr.io/fluxcd/image-automation-controller
   newTag: v1.2.5
 - name: ghcr.io/fluxcd/source-watcher
-  newName: myacr.azurecr.io/fluxcd/source-watcher
+  newName: ocmazureauth1a3a21.azurecr.io/fluxcd/source-watcher
   newTag: v2.2.4
 
 patches:

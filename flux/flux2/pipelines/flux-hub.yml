@@ -23,8 +23,8 @@ pr:
 
 variables:
   serviceConnection: sc-aks-hub-platform
-  resourceGroup: rg-ocm-hub          # replace
-  clusterName: aks-ocm-hub           # replace
+  resourceGroup: ocm-azure-auth-test-rg
+  clusterName: ocm-hub-aks
   overlay: flux/flux2/hub
 
 pool:
