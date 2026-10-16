@@ -1,0 +1,48 @@
+# Kyverno on the hub AKS, everything from ACR ocmazureauth1a3a21. Applied with
+#   kubectl --context ocm-hub-aks-admin-admin apply -k flux/kyverno-aks
+#
+# The same HelmRelease and values as the kind clusters (../kyverno), with two changes:
+#   - the chart comes from ACR as an OCI artifact (helm/kyverno), pulled by source-controller with
+#     workload identity (provider: azure → sp-flux-runtime-hub, which has AcrPull), so no secret
+#   - values-aks.yaml points every image at the ACR (copied in from reg.kyverno.io and ghcr.io)
+#
+# To copy a new version in (then bump the version in ../kyverno/helmrelease.yaml):
+#   az acr import -n ocmazureauth1a3a21 --source ghcr.io/kyverno/charts/kyverno:<chart> --image helm/kyverno:<chart>
+#   for i in kyverno kyvernopre background-controller cleanup-controller reports-controller kyverno-cli; do
+#     az acr import -n ocmazureauth1a3a21 --source reg.kyverno.io/kyverno/$i:<app> --image kyverno/$i:<app>
+#   done
+#   az acr import -n ocmazureauth1a3a21 --source ghcr.io/kyverno/readiness-checker:<app> --image kyverno/readiness-checker:<app>
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+namespace: flux-system
+resources:
+- ../kyverno
+configMapGenerator:
+- name: kyverno-values-aks
+  files:
+  - values.yaml=values-aks.yaml
+generatorOptions:
+  disableNameSuffixHash: true
+  labels:
+    reconcile.fluxcd.io/watch: Enabled
+patches:
+- patch: |
+    apiVersion: source.toolkit.fluxcd.io/v1
+    kind: HelmRepository
+    metadata:
+      name: kyverno
+    spec:
+      type: oci
+      url: oci://ocmazureauth1a3a21.azurecr.io/helm
+      provider: azure
+# Later entries in valuesFrom override earlier ones: the AKS registry settings go on top.
+- patch: |
+    - op: add
+      path: /spec/valuesFrom/-
+      value:
+        kind: ConfigMap
+        name: kyverno-values-aks
+        valuesKey: values.yaml
+  target:
+    kind: HelmRelease
+    name: kyverno

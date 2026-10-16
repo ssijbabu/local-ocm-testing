@@ -1,0 +1,13 @@
+# kyverno chart values for AKS, on top of ../kyverno/values.yaml: every image from ACR ocmazureauth1a3a21.
+global:
+  image:
+    # The controllers, the init container and the CRD migration hook (otherwise reg.kyverno.io).
+    registry: ocmazureauth1a3a21.azurecr.io
+# These two set ghcr.io themselves, which beats the global registry.
+webhooksCleanup:
+  image:
+    registry: ocmazureauth1a3a21.azurecr.io
+test:
+  image:
+    registry: ocmazureauth1a3a21.azurecr.io
+    tag: v1.19.1
