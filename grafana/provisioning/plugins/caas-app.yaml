@@ -1,8 +1,0 @@
-# Enables the CaaS Monitoring Dashboard app in the main org, so its pages show up in the nav
-# without enabling it by hand. Baked into the image by grafana/Dockerfile.
-apiVersion: 1
-
-apps:
-- type: caas-caasmonitoringdashboard-app
-  org_id: 1
-  disabled: false
