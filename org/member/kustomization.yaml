@@ -1,0 +1,7 @@
+# What every member's Flux syncs (flux/flux2/member/sync.yaml → path ./org/member). The same for all
+# members: never add a per-member file. Per-member values come from the ConfigMap cluster-info
+# (flux-system), written by the member pipeline. Everything else arrives from the hub through OCM.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+resources:
+- ocm.yaml

@@ -1,0 +1,8 @@
+# What the hub's Flux syncs (flux/flux2/hub/sync.yaml → path ./org/hub). Only Flux Kustomizations
+# live here; each points at a component in ../components and states what it waits for.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+resources:
+- ocm.yaml
+- platform.yaml
+- fleet.yaml

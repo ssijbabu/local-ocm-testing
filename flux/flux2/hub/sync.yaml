@@ -23,5 +23,5 @@ spec:
   sourceRef:
     kind: GitRepository
     name: flux-system
-  path: ./clusters/hub
+  path: ./org/hub
   prune: true

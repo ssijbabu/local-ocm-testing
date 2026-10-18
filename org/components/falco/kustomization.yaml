@@ -1,0 +1,5 @@
+# Falco on every cluster (hub and members).
+# To fill in: falco/falco.yaml, image from ACR.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+resources: []

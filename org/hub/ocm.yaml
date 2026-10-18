@@ -1,0 +1,31 @@
+# OCM on the hub: the cluster-manager, then a klusterlet that registers the hub as its own member
+# (local-cluster), so the hub gets fleet-wide content like any member.
+apiVersion: kustomize.toolkit.fluxcd.io/v1
+kind: Kustomization
+metadata:
+  name: ocm-cluster-manager
+  namespace: flux-system
+spec:
+  interval: 10m
+  sourceRef:
+    kind: GitRepository
+    name: flux-system
+  path: ./org/components/ocm-cluster-manager
+  prune: true
+  wait: true
+---
+apiVersion: kustomize.toolkit.fluxcd.io/v1
+kind: Kustomization
+metadata:
+  name: ocm-klusterlet
+  namespace: flux-system
+spec:
+  dependsOn:
+  - name: ocm-cluster-manager
+  interval: 10m
+  sourceRef:
+    kind: GitRepository
+    name: flux-system
+  path: ./org/components/ocm-klusterlet/hub
+  prune: true
+  wait: true

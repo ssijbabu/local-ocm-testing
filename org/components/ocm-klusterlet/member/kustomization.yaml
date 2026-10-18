@@ -1,0 +1,7 @@
+# A member's klusterlet, plus the right for its work agent to create the Flux Kustomizations the
+# hub delivers (../../../fleet/deliveries).
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+resources:
+- ../base
+- work-agent-flux-rbac.yaml

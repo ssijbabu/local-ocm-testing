@@ -1,0 +1,23 @@
+# Every managed cluster except the hub (local-cluster, labelled role=hub) is a member, by label, so
+# joining is enough to be in the set.
+apiVersion: cluster.open-cluster-management.io/v1beta2
+kind: ManagedClusterSet
+metadata:
+  name: members
+spec:
+  clusterSelector:
+    selectorType: LabelSelector
+    labelSelector:
+      matchExpressions:
+      - key: role
+        operator: NotIn
+        values: [hub]
+---
+# Placements in namespace fleet may select from the members set.
+apiVersion: cluster.open-cluster-management.io/v1beta2
+kind: ManagedClusterSetBinding
+metadata:
+  name: members
+  namespace: fleet
+spec:
+  clusterSet: members

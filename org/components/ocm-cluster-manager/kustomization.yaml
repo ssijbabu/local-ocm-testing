@@ -1,0 +1,7 @@
+# The OCM cluster-manager on the hub.
+# To fill in: the HelmRelease and values from flux/hub, chart and images from ACR, with
+# auto-approval for the bootstrap ServiceAccount (ManagedClusterAutoApproval) and the
+# ManifestWorkReplicaSet feature gate (../../fleet needs it).
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+resources: []

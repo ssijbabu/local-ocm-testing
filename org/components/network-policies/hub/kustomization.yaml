@@ -1,0 +1,6 @@
+# Default-deny NetworkPolicies for the OCM namespaces on the hub.
+# To fill in: manifests/network-policies/hub, with the kind network range replaced by the
+# AKS node and API server ranges.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+resources: []

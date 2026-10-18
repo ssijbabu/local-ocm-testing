@@ -1,0 +1,5 @@
+# Default-deny NetworkPolicies for the OCM namespaces on members.
+# To fill in: manifests/network-policies/member, with the AKS ranges and the hub's address.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+resources: []

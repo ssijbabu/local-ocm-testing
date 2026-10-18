@@ -1,0 +1,24 @@
+# The klusterlet, which joins this member to the hub. ${cluster_name} and ${hub_api_url} are
+# substituted from cluster-info; the bootstrap kubeconfig is the Secret klusterlet-bootstrap, written
+# by the member pipeline with a short-lived token, never stored in Git.
+#
+# serviceAccountName: the member overlay of Flux runs with --default-service-account=default
+# (flux/flux2/member), so platform objects in flux-system name the controller's account.
+apiVersion: kustomize.toolkit.fluxcd.io/v1
+kind: Kustomization
+metadata:
+  name: ocm-klusterlet
+  namespace: flux-system
+spec:
+  interval: 10m
+  serviceAccountName: kustomize-controller
+  sourceRef:
+    kind: GitRepository
+    name: flux-system
+  path: ./org/components/ocm-klusterlet/member
+  prune: true
+  wait: true
+  postBuild:
+    substituteFrom:
+    - kind: ConfigMap
+      name: cluster-info

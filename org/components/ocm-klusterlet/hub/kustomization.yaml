@@ -1,0 +1,6 @@
+# The hub's own klusterlet: joins as local-cluster with the label role=hub, which keeps it out of
+# the members cluster set (../../../fleet/clusterset.yaml).
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+resources:
+- ../base

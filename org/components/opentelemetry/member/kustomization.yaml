@@ -1,0 +1,5 @@
+# OpenTelemetry on members: agent and cluster collector, sending to the hub's gateway.
+# To fill in: flux/opentelemetry (common, agent, cluster), with k8s.cluster.name from ${cluster_name}.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+resources: []

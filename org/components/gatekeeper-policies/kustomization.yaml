@@ -1,0 +1,5 @@
+# Gatekeeper ConstraintTemplates, constraints and mutations on members.
+# To fill in: policies/gatekeeper.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+resources: []
