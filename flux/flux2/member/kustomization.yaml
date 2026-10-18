@@ -1,0 +1,56 @@
+# Flux on the member (managed) AKS clusters. Owned by the application team: installed by their
+# Azure DevOps pipeline (../pipelines/flux-member.yml, service connection sc-aks-member-apps) and
+# reading Git and ACR as their own Flux SPN (sp-flux-runtime-member), separate from the platform
+# team's. See ../README.md.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+resources:
+- ../base
+- sync.yaml
+
+patches:
+# ── Change 4 (member): which Azure identity the Azure-facing controllers use ────────────────────
+# The client ID (appId) of sp-flux-runtime-member, printed by scripts/aks/setup-flux-identities.sh.
+# It has federated credentials for these three ServiceAccounts on every member's OIDC issuer,
+# AcrPull on the ACR and read access to the application team's Azure DevOps project.
+- target:
+    kind: ServiceAccount
+    name: (source-controller|image-reflector-controller|image-automation-controller)
+  patch: |
+    apiVersion: v1
+    kind: ServiceAccount
+    metadata:
+      name: azure-controllers
+      annotations:
+        azure.workload.identity/client-id: 00000000-0000-0000-0000-000000000000  # sp-flux-runtime-member appId
+
+# ── Change 5 (member): multi-tenancy lockdown ───────────────────────────────────────────────────
+# Application teams' Flux objects must not use the controllers' cluster-admin rights or reach into
+# other teams' namespaces (https://fluxcd.io/flux/installation/configuration/multitenancy/):
+#   --no-cross-namespace-refs   an object may only reference sources/secrets in its own namespace
+#   --default-service-account   a Kustomization/HelmRelease without spec.serviceAccountName
+#                               impersonates `default` in its namespace (no rights unless granted),
+#                               not the controller
+#   --no-remote-bases           kustomize-controller won't fetch remote bases (only the source)
+# The platform objects in flux-system (sync.yaml) name the controller's ServiceAccount explicitly.
+- target:
+    kind: Deployment
+    name: (kustomize-controller|helm-controller|notification-controller|image-reflector-controller|image-automation-controller)
+  patch: |
+    - op: add
+      path: /spec/template/spec/containers/0/args/-
+      value: --no-cross-namespace-refs=true
+- target:
+    kind: Deployment
+    name: kustomize-controller
+  patch: |
+    - op: add
+      path: /spec/template/spec/containers/0/args/-
+      value: --no-remote-bases=true
+- target:
+    kind: Deployment
+    name: (kustomize-controller|helm-controller)
+  patch: |
+    - op: add
+      path: /spec/template/spec/containers/0/args/-
+      value: --default-service-account=default

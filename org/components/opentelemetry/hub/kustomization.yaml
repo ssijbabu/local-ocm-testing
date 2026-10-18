@@ -1,0 +1,5 @@
+# OpenTelemetry on the hub: agent, cluster collector and the gateway members send to.
+# To fill in: flux/opentelemetry (common, agent, cluster, gateway), charts and images from ACR.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+resources: []

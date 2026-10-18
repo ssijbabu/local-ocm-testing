@@ -1,0 +1,10 @@
+# Every member. Deliveries that use it roll out progressively (see deliveries/), so a bad change
+# stops before it reaches the whole fleet.
+apiVersion: cluster.open-cluster-management.io/v1beta1
+kind: Placement
+metadata:
+  name: all-members
+  namespace: fleet
+spec:
+  clusterSets:
+  - members

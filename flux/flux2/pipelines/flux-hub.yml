@@ -1,0 +1,81 @@
+# Installs/upgrades Flux on the OCM hub AKS cluster from flux/flux2/hub. Platform team.
+#
+# Signs in to Azure through service connection sc-aks-hub-platform: workload identity federation
+# with SPN sp-flux-deploy-hub, no secret. That SPN can only reach the hub cluster (AKS Cluster User
+# + AKS RBAC Cluster Admin on it). Created by scripts/aks/setup-flux-identities.sh.
+#
+# The `aks-hub` environment is where to put approvals and checks (Pipelines > Environments).
+
+trigger:
+  branches:
+    include: [main]
+  paths:
+    include:
+    - flux/flux2/base
+    - flux/flux2/hub
+    - flux/flux2/pipelines/flux-hub.yml
+
+pr:
+  paths:
+    include:
+    - flux/flux2/base
+    - flux/flux2/hub
+
+variables:
+  serviceConnection: sc-aks-hub-platform
+  resourceGroup: ocm-azure-auth-test-rg
+  clusterName: ocm-hub-aks
+  overlay: flux/flux2/hub
+
+pool:
+  vmImage: ubuntu-latest
+
+stages:
+- stage: Validate
+  jobs:
+  - job: diff
+    steps:
+    - task: KubeloginInstaller@0
+    - task: AzureCLI@2
+      displayName: Render and diff against the hub
+      inputs:
+        azureSubscription: $(serviceConnection)
+        scriptType: bash
+        scriptLocation: inlineScript
+        inlineScript: |
+          set -euo pipefail
+          kubectl kustomize "$(overlay)" > flux.yaml
+          az aks get-credentials -g "$(resourceGroup)" -n "$(clusterName)" --overwrite-existing
+          kubelogin convert-kubeconfig -l azurecli
+          # kubectl diff exits 1 when there are differences. Before the first install it fails on the
+          # Flux objects (no CRDs yet), so a failure is only a warning.
+          rc=0; kubectl diff --server-side -f flux.yaml || rc=$?
+          [ "$rc" -le 1 ] || echo "##vso[task.logissue type=warning]kubectl diff failed (first install?)"
+    - publish: flux.yaml
+      artifact: flux-hub
+
+- stage: Deploy
+  dependsOn: Validate
+  condition: and(succeeded(), ne(variables['Build.Reason'], 'PullRequest'))
+  jobs:
+  - deployment: flux
+    environment: aks-hub
+    strategy:
+      runOnce:
+        deploy:
+          steps:
+          - task: KubeloginInstaller@0
+          - task: AzureCLI@2
+            displayName: Apply Flux to the hub
+            inputs:
+              azureSubscription: $(serviceConnection)
+              scriptType: bash
+              scriptLocation: inlineScript
+              inlineScript: |
+                set -euo pipefail
+                az aks get-credentials -g "$(resourceGroup)" -n "$(clusterName)" --overwrite-existing
+                kubelogin convert-kubeconfig -l azurecli
+                # Server-side apply: the Flux CRDs are too big for client-side apply's annotation.
+                kubectl apply --server-side --force-conflicts -f "$(Pipeline.Workspace)/flux-hub/flux.yaml"
+                kubectl -n flux-system rollout status deployment --timeout=5m
+                kubectl -n flux-system wait gitrepository/flux-system --for=condition=Ready --timeout=5m

@@ -1,0 +1,60 @@
+# kyverno chart values: Kyverno on the hub, every image from ACR ocmazureauth1a3a21.
+# The policies are in ../kyverno-policies (applied once Kyverno runs).
+
+# One replica each, small requests.
+admissionController:
+  replicas: 1
+  container:
+    resources:
+      requests:
+        cpu: 50m
+        memory: 96Mi
+      limits:
+        memory: 384Mi
+backgroundController:
+  replicas: 1
+  resources:
+    requests:
+      cpu: 20m
+      memory: 64Mi
+    limits:
+      memory: 256Mi
+reportsController:
+  replicas: 1
+  resources:
+    requests:
+      cpu: 20m
+      memory: 64Mi
+    limits:
+      memory: 256Mi
+
+# Runs DeletingPolicies and (Cluster)CleanupPolicies (policies/kyverno).
+cleanupController:
+  replicas: 1
+  resources:
+    requests:
+      cpu: 20m
+      memory: 48Mi
+    limits:
+      memory: 128Mi
+
+# PolicyExceptions (policies/kyverno/exceptions), only from the kyverno namespace: whoever may create
+# objects there decides what is exempt.
+features:
+  policyExceptions:
+    enabled: true
+    namespace: kyverno
+
+# Every image from the ACR. The global registry covers the controllers, the init container and the
+# CRD migration hook (otherwise reg.kyverno.io); the two readiness-checker hooks set ghcr.io
+# themselves, which beats the global registry.
+global:
+  image:
+    registry: ocmazureauth1a3a21.azurecr.io
+webhooksCleanup:
+  image:
+    registry: ocmazureauth1a3a21.azurecr.io
+test:
+  image:
+    registry: ocmazureauth1a3a21.azurecr.io
+    tag: v1.19.1

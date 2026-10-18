@@ -1,0 +1,15 @@
+# Members labelled canary=true: try a new component or version here first, by pointing its delivery
+# at this Placement, then switch it to all-members.
+apiVersion: cluster.open-cluster-management.io/v1beta1
+kind: Placement
+metadata:
+  name: canary
+  namespace: fleet
+spec:
+  clusterSets:
+  - members
+  predicates:
+  - requiredClusterSelector:
+      labelSelector:
+        matchLabels:
+          canary: "true"

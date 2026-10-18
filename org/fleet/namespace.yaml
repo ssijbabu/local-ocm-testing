@@ -1,0 +1,6 @@
+# Holds the fleet's Placements and ManifestWorkReplicaSets. Whoever can create objects here can put
+# workloads on every member, so grant it like cluster-admin.
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: fleet

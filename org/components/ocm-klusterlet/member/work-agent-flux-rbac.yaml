@@ -1,0 +1,14 @@
+# Lets the OCM work agent apply the Flux Kustomizations the hub delivers: aggregated into the
+# agent's ClusterRole by OCM's label. Only Kustomizations: what they install runs as
+# kustomize-controller, so whoever can write ManifestWorkReplicaSets in the hub's fleet namespace
+# controls the members.
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata:
+  name: open-cluster-management:work-agent:flux-kustomizations
+  labels:
+    open-cluster-management.io/aggregate-to-work: "true"
+rules:
+- apiGroups: [kustomize.toolkit.fluxcd.io]
+  resources: [kustomizations]
+  verbs: [get, list, watch, create, update, patch, delete]

@@ -1,0 +1,7 @@
+# The OCM klusterlet, shared by the hub (joining itself as local-cluster) and every member.
+# To fill in: the HelmRepository and HelmRelease from flux/member/base, chart and images from ACR,
+# with clusterName: ${cluster_name} and the bootstrap kubeconfig from the Secret
+# klusterlet-bootstrap (valuesFrom), which the cluster's pipeline writes.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+resources: []

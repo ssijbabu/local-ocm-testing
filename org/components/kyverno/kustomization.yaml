@@ -1,0 +1,17 @@
+# Kyverno on the hub (members run Gatekeeper instead). Chart and images from ACR ocmazureauth1a3a21;
+# source-controller pulls the chart with workload identity (provider: azure), so no secret.
+# Copy a new version in with the az acr import commands in flux/kyverno-aks/kustomization.yaml.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+namespace: flux-system
+resources:
+- helmrepository.yaml
+- helmrelease.yaml
+configMapGenerator:
+- name: kyverno-values
+  files:
+  - values.yaml
+generatorOptions:
+  disableNameSuffixHash: true
+  labels:
+    reconcile.fluxcd.io/watch: Enabled

@@ -1,0 +1,9 @@
+apiVersion: source.toolkit.fluxcd.io/v1
+kind: HelmRepository
+metadata:
+  name: kyverno
+spec:
+  interval: 1h
+  type: oci
+  url: oci://ocmazureauth1a3a21.azurecr.io/helm
+  provider: azure

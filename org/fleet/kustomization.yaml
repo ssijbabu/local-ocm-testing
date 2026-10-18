@@ -1,0 +1,15 @@
+# OCM on the hub: which members get which platform components. Applied by the hub's Flux
+# (../hub/fleet.yaml). Nothing here names a member: membership comes from labels, so a new member
+# is picked up the moment it joins.
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+resources:
+- namespace.yaml
+- clusterset.yaml
+- placements/all-members.yaml
+- placements/canary.yaml
+- deliveries/network-policies.yaml
+- deliveries/gatekeeper.yaml
+- deliveries/gatekeeper-policies.yaml
+- deliveries/falco.yaml
+- deliveries/opentelemetry.yaml
