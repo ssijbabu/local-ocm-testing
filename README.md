@@ -1,8 +1,6 @@
 # Local OCM on kind, installed with Flux
 
-One hub (`ocm-hub`) and one member cluster (`ocm-member1`) on kind — a second member, `ocm-member2`,
-was removed to save resources; `MEMBER_CLUSTERS="ocm-member1 ocm-member2"` before a script brings it
-back (its overlays are kept). Flux runs on
+One hub (`ocm-hub`) and two member clusters (`ocm-member1`, `ocm-member2`) on kind. Flux runs on
 every cluster, and OCM v1.4.0 is installed through Flux HelmReleases (the hub chart from the OCM source tag
 v1.4.0 until it is published to the Helm repository, the klusterlet from the public OCM Helm repository),
 with the images pinned by overrides in the values files. Members register over **gRPC**: their agents
@@ -150,7 +148,7 @@ left to dynamic mapping, a histogram bound that is a whole number in one data po
 another makes OpenSearch reject the gateway's whole bulk request.
 
 ```bash
-for c in ocm-hub ocm-member1; do
+for c in ocm-hub ocm-member1 ocm-member2; do
   kubectl --context kind-$c apply -k flux/opentelemetry/$c
 done
 kubectl --context kind-ocm-hub -n observability logs deploy/otel-gateway-opentelemetry-collector -f

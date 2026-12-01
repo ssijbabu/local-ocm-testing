@@ -7,7 +7,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 A testbed for Open Cluster Management (OCM) v1.4.0. Everything is installed through Flux HelmReleases.
 There are two environments:
 
-- **kind (local):** hub `ocm-hub` and member `ocm-member1`. kube contexts are `kind-<cluster>`; see
+- **kind (local):** hub `ocm-hub` and members `ocm-member1` and `ocm-member2`. kube contexts are `kind-<cluster>`; see
   `ctx()` in `scripts/common.sh`.
 - **AKS:** hub `ocm-hub-aks` in resource group `ocm-azure-auth-test-rg`, with ACR `ocmazureauth1a3a21`.
   The AKS clusters are usually **stopped**: run `az aks start` first, and `az aks stop` when done.
@@ -22,7 +22,7 @@ Update the README when you change behaviour it describes.
 ./scripts/up.sh          # kind: create clusters, Flux, OCM hub + members, accept them, verify (01..06 in order)
 ./scripts/down.sh        # delete the kind clusters
 ./scripts/06-verify.sh   # ManifestWork round-trip to each member: the end-to-end check
-MEMBER_CLUSTERS="ocm-member1 ocm-member2" ./scripts/up.sh   # settings in scripts/common.sh are env-overridable
+MEMBER_CLUSTERS="ocm-member1" ./scripts/up.sh   # settings in scripts/common.sh are env-overridable
 
 kubectl kustomize <dir>  # render any flux/... or policies/... directory before applying it
 kubectl --context kind-ocm-hub apply -k flux/<component>     # how components are applied on kind
