@@ -6,9 +6,9 @@ set -euo pipefail
 ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 
 HUB_CLUSTER="${HUB_CLUSTER:-ocm-hub}"
-# ocm-member2 was removed to save resources (one Docker VM runs every cluster); its overlays are kept,
-# so MEMBER_CLUSTERS="ocm-member1 ocm-member2" ./scripts/up.sh brings it back.
-MEMBER_CLUSTERS=(${MEMBER_CLUSTERS:-ocm-member1})
+# Both members are created by default. Each needs its overlays in flux/member/<cluster> and
+# flux/opentelemetry/<cluster>.
+MEMBER_CLUSTERS=(${MEMBER_CLUSTERS:-ocm-member1 ocm-member2})
 KIND_NODE_IMAGE="${KIND_NODE_IMAGE:-}"
 
 # Lifetime of the hub bootstrap token the member clusters join with.

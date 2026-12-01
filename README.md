@@ -1,15 +1,23 @@
 # Local OCM on kind, installed with Flux
 
-One hub (`ocm-hub`) and one member cluster (`ocm-member1`) on kind — a second member, `ocm-member2`,
-was removed to save resources; `MEMBER_CLUSTERS="ocm-member1 ocm-member2"` before a script brings it
-back (its overlays are kept). Flux runs on
+One hub (`ocm-hub`) and two member clusters (`ocm-member1`, `ocm-member2`) on kind. Flux runs on
 every cluster, and OCM v1.4.0 is installed through Flux HelmReleases (the hub chart from the OCM source tag
 v1.4.0 until it is published to the Helm repository, the klusterlet from the public OCM Helm repository),
 with the images pinned by overrides in the values files. Members register over **gRPC**: their agents
 reach the hub through its gRPC server (`ocm-hub-control-plane:30090`), not the hub API server (see
 [Registration over gRPC](#registration-over-grpc)).
 
-Needs `kind`, `kubectl`, `flux` and Docker.
+Needs `kind`, `kubectl`, `flux` and a Docker engine. Docker Desktop works; so does
+[Colima](https://github.com/abiosoft/colima), which is what this setup runs on now:
+
+```bash
+colima start --cpu 6 --memory 14 --disk 80 --vm-type vz --mount-type virtiofs
+# Three kind clusters in one VM run out of inotify instances at the defaults:
+colima ssh -- sudo sh -c 'printf "fs.inotify.max_user_instances=1024\nfs.inotify.max_user_watches=1048576\n" > /etc/sysctl.d/99-kind.conf && sysctl --system'
+```
+
+With everything below installed (Kyverno, Gatekeeper, OpenTelemetry, OpenSearch and Dashboards) the
+three kind nodes use about 7.5 GB, 4.5 GB of it on the hub.
 
 ```bash
 ./scripts/up.sh      # everything below, in order
@@ -38,11 +46,19 @@ flux/opentelemetry/               common/ (HelmRepository), agent/, cluster/, ga
 flux/opensearch/                  hub only: OpenSearch (no UI)
 flux/opensearch-dashboards/       hub only: OpenSearch Dashboards with the CaaS Monitoring app
 flux/traefik/                     hub only: ingress controller (the Dashboards Ingress uses it)
-opensearch-dashboards/            OSD image build + the CaaS Monitoring app plugin source
-grafana/, flux/grafana/           no longer deployed: the Grafana version of the app (the port's source)
+flux/kyverno/, policies/kyverno/  hub only: Kyverno and its audit-only policies (install-kyverno.sh)
+flux/gatekeeper/, policies/gatekeeper/   members: OPA Gatekeeper and the same policies in Rego (install-gatekeeper.sh)
+opensearch-dashboards/            OSD image build + four plugins: caas-monitoring-dashboard, fleet-console,
+                                  fleet-atlas, fleet-map (each has its own README); design/ holds design notes
 manifests/demo-app/               Placement + ManifestWorkReplicaSet demo (nginx on both members)
+manifests/demo-drift/             two differing copies of one Deployment, for Fleet Console's Compare page
 manifests/smoke-test-work.yaml    ManifestWork used by 06-verify.sh
+manifests/hub-grpc-nodeport.yaml  exposes the hub's gRPC server on NodePort 30090
 manifests/network-policies/       default-deny NetworkPolicies for the OCM namespaces (hub/, member/)
+falco/falco.yaml                  Falco DaemonSet, not installed by any script (kubectl apply -f)
+doc/                              hub ↔ member hardening write-ups; doc/images/ has screenshots of the plugins
+flux/flux2/, flux/kyverno-aks/    AKS: vendored Flux v2.9.6 with patches, Kyverno from ACR (see CLAUDE.md)
+org/                              AKS fleet GitOps tree (org/README.md)
 ```
 
 Values reach the HelmReleases through `valuesFrom`: a ConfigMap generated from each `values.yaml`
@@ -150,7 +166,7 @@ left to dynamic mapping, a histogram bound that is a whole number in one data po
 another makes OpenSearch reject the gateway's whole bulk request.
 
 ```bash
-for c in ocm-hub ocm-member1; do
+for c in ocm-hub ocm-member1 ocm-member2; do
   kubectl --context kind-$c apply -k flux/opentelemetry/$c
 done
 kubectl --context kind-ocm-hub -n observability logs deploy/otel-gateway-opentelemetry-collector -f
@@ -161,7 +177,7 @@ Per-cluster values (`flux/opentelemetry/<cluster>/values.yaml`) set `k8s.cluster
 ### OpenSearch + OpenSearch Dashboards (hub)
 
 The gateway (image `otel/opentelemetry-collector-contrib`, which has the `opensearch` exporter)
-indexes everything into OpenSearch; OpenSearch Dashboards, with the CaaS Monitoring app, reads it
+indexes everything into OpenSearch; OpenSearch Dashboards, with its four plugins, reads it
 from there. Both run in namespace `observability` on the hub, installed with Flux:
 
 ```bash
@@ -191,7 +207,7 @@ python3 opensearch-dashboards/saved-objects/build.py        # after editing the 
 #### CaaS Monitoring app
 
 `opensearch-dashboards/caas-monitoring-dashboard/` is an OpenSearch Dashboards plugin (id
-`caasMonitoringDashboard`) ported from the Grafana app plugin in `grafana/caas-monitoring-dashboard-app/`:
+`caasMonitoringDashboard`) ported from a Grafana app plugin (removed in commit `ad7e935`; see git history):
 the same pages (Fleet, Clusters, Nodes, Workloads, Control Plane, Storage & Quotas, Platform
 Components, Alerts, Events), plus a Flux page (one sub-tab per Flux resource type, with each object's
 Ready status, revision, source and conditions, from the Flux objects the cluster collectors pull every minute) and page components, fed from OpenSearch instead of Prometheus/Loki.
