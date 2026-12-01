@@ -6,7 +6,7 @@
 singleNode: true
 replicas: 1
 
-# Security plugin off: no TLS, no users. The collector and Grafana connect without credentials.
+# Security plugin off: no TLS, no users. The collector and OpenSearch Dashboards connect without credentials.
 protocol: http
 extraEnvs:
 - name: DISABLE_SECURITY_PLUGIN

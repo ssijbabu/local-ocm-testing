@@ -67,7 +67,7 @@ hub's internal traffic.
 
 ```bash
 # Members' node IPs on the docker network "kind"
-for c in ocm-member1; do
+for c in ocm-member1 ocm-member2; do
   docker inspect -f "{{.NetworkSettings.Networks.kind.IPAddress}}" "$c-control-plane"
 done
 

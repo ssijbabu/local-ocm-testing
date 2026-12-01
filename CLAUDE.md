@@ -8,7 +8,7 @@ A testbed for Open Cluster Management (OCM) v1.4.0. Everything is installed thro
 There are two environments:
 
 - **kind (local):** hub `ocm-hub` and members `ocm-member1` and `ocm-member2`. kube contexts are `kind-<cluster>`; see
-  `ctx()` in `scripts/common.sh`.
+  `ctx()` in `scripts/common.sh`. Docker runs on Colima, not Docker Desktop: `colima start` after a reboot.
 - **AKS:** hub `ocm-hub-aks` in resource group `ocm-azure-auth-test-rg`, with ACR `ocmazureauth1a3a21`.
   The AKS clusters are usually **stopped**: run `az aks start` first, and `az aks stop` when done.
 
