@@ -1,9 +1,0 @@
-# grafana-community: where the Grafana chart is maintained now (the grafana/helm-charts copy is
-# no longer updated).
-apiVersion: source.toolkit.fluxcd.io/v1
-kind: HelmRepository
-metadata:
-  name: grafana-community
-spec:
-  interval: 1h
-  url: https://grafana-community.github.io/helm-charts
